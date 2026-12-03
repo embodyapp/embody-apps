@@ -10,11 +10,15 @@ export const accountSchema = z.object({
   name: text, website: defaulted(z.url().nullable(), null), source: defaulted(text, 'direct'),
   status: defaulted(z.enum(['active', 'archived']), 'active'), notes: defaulted(z.string().max(4000), ''),
 });
-export const contactSchema = z.object({ accountId: z.uuid(), name: text, email: z.email(),
+export const contactSchema = z.object({ accountId: z.uuid(), name: text, email: defaulted(z.union([z.email(), z.literal('')]), ''),
+  phone: defaulted(z.string().trim().max(100), ''), jobTitle: defaulted(z.string().trim().max(200), ''),
+  status: defaulted(z.enum(['new', 'contacted', 'engaged', 'inactive']), 'new'),
   role: defaulted(z.enum(['champion', 'buyer', 'technical', 'other']), 'other'),
 });
 export const activitySchema = z.object({ accountId: z.uuid(),
   kind: z.enum(['note', 'call', 'meeting', 'email']), body: text,
+  sequence: defaulted(z.number().int().nonnegative(), 0),
+  contactId: defaulted(z.uuid().nullable(), null), leadId: defaulted(z.uuid().nullable(), null),
   authorId: defaulted(z.string(), ''), authorType: defaulted(z.enum(['human', 'agent', 'system']), 'system'),
 });
 

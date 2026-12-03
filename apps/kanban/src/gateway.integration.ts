@@ -42,12 +42,29 @@ it('serves both apps, attributed writes and GenUI resources over one authenticat
       expect(result.isError).not.toBe(true);
       expect(result.structuredContent).toBeDefined();
     }
-    for (const uri of ['ui://kanban/board@1.2.0', 'ui://crm/workbench@0.2.0']) {
+    for (const uri of ['ui://kanban/board@2.0.0', 'ui://kanban/workspace@2.0.0', 'ui://crm/workbench@0.2.0']) {
       const resource = await client.readResource({ uri });
       expect(resource.contents[0]).toMatchObject({ uri, mimeType: 'text/html;profile=mcp-app' });
       const text = (resource.contents[0] as { text: string }).text;
-      expect(text).toContain(uri.includes('crm') ? 'crm__sales_move_stage' : 'kanban__tracker_move_task');
+      expect(text.includes(uri.includes('crm') ? 'crm__sales_move_stage' : '<title>Kanban</title>')).toBe(true);
     }
+    const invoke = async (name: string, args: Record<string, unknown>) => {
+      const result = await client.callTool({ name, arguments: args });
+      expect(result.isError).not.toBe(true);
+      return result.structuredContent ?? JSON.parse((result.content as { text: string }[])[0].text);
+    };
+    const lead = await invoke('crm__pipeline_quick_add', { title: 'Gateway demo handoff', companyName: 'Disposable pipeline test' }) as { id: string };
+    await invoke('crm__pipeline_save_lead', { id: lead.id, expectedRevision: 0, patch: { stage: 'qualified' } });
+    const pipeline = await invoke('crm__pipeline_get_workspace', {}) as { leads: { id: string; data: { stage: string } }[] };
+    expect(pipeline.leads).toEqual(expect.arrayContaining([expect.objectContaining({ id: lead.id, data: expect.objectContaining({ stage: 'qualified' }) })]));
+    const project = await invoke('kanban__tracker_create_board', { name: 'Disposable UI board' }) as { id: string };
+    await invoke('kanban__tracker_prepare_board', { projectId: project.id });
+    const workspace = await invoke('kanban__tracker_get_workspace', { projectId: project.id }) as { lists: { id: string; revision: number }[] };
+    const card = await invoke('kanban__tracker_create_card', { listId: workspace.lists[0].id, title: 'Gateway card' }) as { id: string };
+    const before = await invoke('kanban__tracker_get_card', { id: card.id }) as { card: { revision: number } };
+    await invoke('kanban__tracker_move_card', { id: card.id, listId: workspace.lists[1].id, beforeId: null, expectedRevision: before.card.revision, expectedListRevision: workspace.lists[1].revision });
+    const after = await invoke('kanban__tracker_get_card', { id: card.id }) as { card: { listId: string; completed: boolean } };
+    expect(after.card).toMatchObject({ listId: workspace.lists[1].id, completed: false });
     const created = await client.callTool({ name: 'crm__relationships_account_create', arguments: { data: { name: 'Disposable gateway test' } } });
     const account = JSON.parse((created.content as { type: string; text: string }[])[0].text) as { id: string };
     const activity = await client.callTool({ name: 'crm__relationships_activity_create', arguments: { data: { accountId: account.id, kind: 'note', body: 'Attribution check', authorId: 'forged' } } });

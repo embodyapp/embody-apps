@@ -1,0 +1,48 @@
+/* Embody brand primitives, from https://tryembody.com (2026-10-29).
+   Fonts are embedded by brand.ts so MCP Apps need no external assets. */
+@font-face {
+  font-family: 'Outfit'; font-style: normal; font-weight: 400 800;
+  font-display: swap; src: url('./fonts/outfit-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 400 700;
+  font-display: swap; src: url('./fonts/plus-jakarta-sans-latin.woff2') format('woff2');
+}
+:root {
+  color-scheme: light;
+  --bg-canvas: #fdf8f2;
+  --bg-canvas-subtle: #f7efe3;
+  --bg-card: #fffdf9;
+  --bg-card-alt: #faf3e8;
+  --color-sun-yellow: #fdb849;
+  --color-sunset-orange: #f27a3d;
+  --color-terracotta: #d66248;
+  --color-sky-blue: #7bb8d4;
+  --color-twilight-purple: #a084b6;
+  --color-deep-purple: #56486e;
+  --color-palm-teal: #4e9b8f;
+  --color-mint: #a3d9c9;
+  --color-sand: #eadbc8;
+  --text-main: #231928;
+  --text-muted: #433849;
+  --text-light: #5f5366;
+  --stroke-main: #2c2230;
+  --stroke-subtle: #e5ddd2;
+  --font-display: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --shadow-hard-sm: 2px 2px 0 var(--stroke-main);
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+}
+body { margin: 0; background: var(--bg-canvas); color: var(--text-main); font: 400 13px/1.55 var(--font-body); -webkit-font-smoothing: antialiased; }
+h1,h2,h3,h4,h5,h6 { font-family: var(--font-display); color: var(--text-main); }
+button,input,select,textarea { font: inherit; }
+button,a { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+::selection { background: #fdb84988; color: var(--text-main); }
+.embody-brand { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; color: var(--text-main); }
+.embody-mark { display: inline-grid; place-items: center; flex-shrink: 0; width: 29px; height: 31px; border: 1.8px solid var(--stroke-main); border-radius: 9px 9px 9px 3px; background: var(--color-sun-yellow); font: 800 29px/.8 var(--font-display); letter-spacing: -2px; padding-right: 2px; transform: rotate(-6deg); }
+.embody-wordmark { font: 700 23px/1 var(--font-display); letter-spacing: -1px; }
+.embody-period { color: var(--color-terracotta); }
+.embody-app-name { border-left: 1px solid var(--stroke-subtle); padding-left: 12px; margin-left: 4px; font: 500 14px/1 var(--font-display); letter-spacing: 0; }
+@media (max-width: 680px) { .embody-wordmark { display: none; } .embody-app-name { border: 0; padding-left: 0; margin-left: 0; } }

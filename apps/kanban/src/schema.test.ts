@@ -10,9 +10,10 @@ it("rejects missing or blank required text and invalid statuses on create and up
   await expect(h.call("tracker.project.create", { data: { name: "  " } })).rejects.toThrow("invalid");
   await expect(h.call("tracker.project.create", { data: {} })).rejects.toThrow("invalid");
   const p = await project("Project");
-  for (const data of [{ title: " " }, { definitionOfDone: " " }, { definitionOfDone: undefined }, { status: "blocked" }]) await expect(task(p.id, data)).rejects.toThrow("invalid");
+  for (const data of [{ title: " " }, { status: "blocked" }]) await expect(task(p.id, data)).rejects.toThrow("invalid");
+  expect(await task(p.id, { definitionOfDone: undefined })).toHaveProperty("data.definitionOfDone", "");
   const t = await task(p.id);
-  for (const data of [{ title: " " }, { definitionOfDone: " " }, { status: "blocked" }]) await expect(h.call("tracker.task.update", { id: t.id, data })).rejects.toThrow("invalid");
+  for (const data of [{ title: " " }, { status: "blocked" }]) await expect(h.call("tracker.task.update", { id: t.id, data })).rejects.toThrow("invalid");
   await expect(h.call("tracker.addComment", { taskId: t.id, body: " " })).rejects.toThrow("invalid");
   await expect(h.call("tracker.comment.create", { data: { taskId: t.id, body: " " } })).rejects.toThrow("invalid");
   await expect(h.call("tracker.addComment", { taskId: "00000000-0000-4000-8000-000000000000", body: "Missing" })).rejects.toThrow("not found");

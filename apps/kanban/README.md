@@ -15,74 +15,85 @@ First prepare the unpublished official GenUI candidate as described in the
 [workspace setup](../../README.md#setup). The build bundles a static MCP Apps
 resource; task data is supplied separately through the ordinary action result.
 
-## GenUI board
+## Trello-style workspace
 
-The board uses the reusable [`codexTheme`](../../packages/codex-theme/README.md)
-presentation plugin from `@embody-apps/codex-theme`. It adds Codex-inspired system
-typography, neutral cards and controls, subtle borders, responsive columns, and
-host-aware light/dark styling. The app applies it once with
-`resource: codexTheme.apply({ text: trustedBuiltHtml })` before resource integrity
-is computed. No per-app stylesheet or extra browser launcher is required.
+The Kanban app now owns a custom MCP Apps presentation with a Trello-style dark
+board: gradient backgrounds, compact cards, ordered lists, inline creation, card
+and list menus, and a two-pane card detail dialog. Existing `tracker.getBoard`
+reads still return the original paginated JSON contract and open the new UI.
+`tracker.getWorkspace({projectId?})` opens the same workspace with the complete
+selected board, including archive state and metadata.
 
-`tracker.getBoard({projectId?, offset?, limit?})` reads an organization-scoped task
-page (default 20, maximum 50), optionally filtered to a project. Its ordinary JSON
-output and registered view share the same Zod schema. `defineGenUi`, `defineView`
-and `withGenUi` bind the action to `ui://kanban/board@1.2.0`; there is no `defineUI`
-API in this candidate.
+Implemented interactions:
 
-The board groups the current page into To do, In progress, Done and Canceled,
-showing completion criteria, dependency IDs, parent/project IDs and cancellation
-reasons in expandable **Task details**. Cards keep the title and status controls
-visible. Columns stay in one horizontally scrollable row sized to the embedded
-panel, with no page-wide overflow. Dragging near either board edge scrolls to
-offscreen statuses. Dependency IDs may already be resolved or outside the current page.
-Refresh and pagination use authenticated ordinary reads. Drag a card into another
-status column to save its move, or use **Move to → Save status** with a keyboard or
-touchscreen. Canceling requires a reason before anything is saved. Reopening clears
-the cancellation field while preserving the existing caller-attributed history.
-Cards move after the server confirms and the board refreshes; rejected/uncertain
-operations do not pretend to have succeeded. One card draft is editable at a time;
-refresh offers explicit draft discard. Long display text is explicitly truncated
-without changing stored data.
+- Create, rename, color, collapse, reorder, copy and archive/restore lists.
+- Create cards inline or paste up to 50 titles atomically. Drag cards within and
+  between lists, reorder lists, scroll at board/list edges, or use a Move menu.
+- Select up to 20 cards using Cmd/Ctrl-click or Shift-click; bulk move/copy/archive.
+- Edit card titles, descriptions with a safe Markdown preview, completion criteria,
+  labels, assignment roster/members, start/due dates, color covers and locations.
+- Add multiple checklists, check/reorder/edit items, attach HTTP(S) links, comment,
+  inspect attributed activity, copy cards, create templates, and archive/restore.
+- Switch between Board, editable Table, month Calendar, Timeline and Dashboard.
+  Calendar drops change dates. Timeline supports week/month/quarter zoom, date-range
+  dragging and range resizing. All views use the same cards and filters.
+- Filter by keyword, labels, members, completion and dates. Per-actor views, filters,
+  collapsed lists, stars and label display persist through the normal action path.
+- Create/copy/archive boards, choose backgrounds, browse board activity, and configure
+  explicit list-entry automation to complete/archive cards or apply a label.
 
-`tracker.moveTask({id, status, expectedStatus, cancellationReason?})` runs through
-ordinary authenticated execution and task hooks. The last-read status must match
-the stored status. This check is not a complete revision-based concurrency contract
-and does not detect changes that leave the status unchanged. Dragging uses the same
-declared GenUI form and payload validation as the accessible controls. The initial
-page refresh pins the controller to the current project/page before editing.
+**List membership, completion and archive state are independent.** Moving into a
+list named Done does not complete a card unless a corresponding automation is
+configured. The legacy task status API remains available; cancellation still
+requires a reason and preserves its attributed history. Definitions of done are
+now optional for ordinary cards; existing values and task relationships are kept.
 
-The dedicated browser regression uses disposable SQLite data, the official Apps
-bridge in an opaque iframe, and installed Chrome (or `CHROME_PATH`):
+The first editable open calls `tracker.prepareBoard` to initialize existing
+projects. It creates deterministic default status lists, places legacy tasks,
+backfills comment counts, and retains IDs, status, comments and dependency links.
+The action is transactional and repeatable. Do not run the old and new hosts
+against the same SQLite file. Back up the stopped database before upgrading.
+
+The workspace reads all cards in the selected board, bounded by the existing 1000
+card limit and 100 lists, rather than presenting a single 20-card page as the whole
+board. The board picker displays at most 100 projects and reports truncation.
+Comments and activity have separate bounded pages. Card, list and board revisions
+protect edits from stale snapshots; generated updates cannot forge revisions.
+SQLite still rejects overlapping transactions rather than queuing requests.
+
+The UI uses the official MCP Apps client with an app-owned static integrity-checked
+resource, authenticated tool calls, and a declared callable-target allowlist.
+Resources are versioned at `ui://kanban/board@2.0.0` and
+`ui://kanban/workspace@2.0.0`; reopen existing widgets after restarting the gateway.
+No custom transport, browser credentials or data-bearing executable HTML is added.
+Kanban, CRM and Trello share the Embody palette and locally bundled brand fonts.
+Brand primitives live in `packages/codex-theme/brand.css`; workspace components
+live in `packages/kanban-design/theme.css`.
+
+Run a **disposable** browser preview, without opening the user's database:
+
+```sh
+pnpm --filter './apps/kanban' preview:browser
+```
+
+Open the printed loopback URL. Its synthetic board disappears when the process
+stops. The browser regressions use the same opaque-iframe Apps bridge with
+throwaway SQLite data:
 
 ```sh
 pnpm --filter './apps/kanban' test:browser
 ```
 
-It verifies drag/drop persistence, selected moves, cancellation, reopening history,
-project-scoped refresh, rejected drafts and explicit discard. It also checks 360px,
-680px and desktop layouts, keyboard-accessible details, and edge scrolling during
-dragging in both directions. Touch users have the
-status controls; HTML drag support depends on the browser/host. Existing open views
-must be reopened after a resource version change.
-
-Compatible MCP Apps hosts discover the action presentation and its static resource
-through the authenticated gateway. No separate browser launcher is needed. Plain
-clients continue to receive ordinary task JSON; the app's document builder also
-supports the official deterministic text renderer.
-
-The current framework candidate registers GenUI on the app configuration, not on
-plugins, and requires an app-owned static resource. Consequently this integration
-still has a presentation builder, browser resource entrypoint and build step.
-
-`src/presentation.ts` validates board data and composes reusable GenUI nodes from
-`src/presentation/components/`: task details, task status form, task card, status
-column, and board pagination. Shared board types and status ordering live in
-`src/presentation/model.ts`; payload bindings live in `src/presentation/bindings.ts`.
-The browser entrypoint and drag enhancement use the same document and action IDs.
-
-Plugin-only declarative UI authoring is not supported by this framework API;
-providing it requires a framework change rather than app-specific launch scripts.
+The implementation is not full Trello service parity. Assignment names do not grant
+access or send invitations. Private Inbox, Planner/external calendars, board-level
+sharing/roles, notifications/watch delivery, file/image storage, Map, external
+Power-ups and advanced automation are not implemented. Attachments currently store
+links, covers are colors, and descriptions support a bounded Markdown subset.
+Board/list/card cross-board moves remain restricted by the existing dependency and
+immutable-project policy; the API supports cross-board card copies. Display
+preferences are non-sensitive organization-visible records with owner-only writes,
+not a private-storage mechanism. See the [coverage report](docs/trello-parity-progress.md)
+for the delivered scope and remaining work.
 
 ### Codex connection
 
@@ -182,9 +193,11 @@ SQLite only; maximum 1000 tasks/project and 100 blockers/task. Overlapping SQLit
 pnpm check
 ```
 
-23 integration/runtime tests cover schema/defaults, partial-update preservation, tenant/project isolation, paginated relationships, cycles beyond 100 records, concurrent conflicting edits, deletion, blockers, authorship, permissions, rollback, context bounds, host health/discovery, restart and offline backup restore, plus GenUI board pagination, safe text output, resource metadata, host discovery and persisted moves. The separate browser regression covers the interactive journey.
+Integration/runtime tests cover schema/defaults, partial-update preservation, tenant/project isolation, paginated relationships, cycles beyond 100 records, concurrent conflicting edits, deletion, blockers, authorship, permissions, rollback, context bounds, host health/discovery, restart and offline backup restore, plus GenUI board pagination, safe text output, resource metadata, host discovery and persisted moves. The separate browser regression covers the interactive journey.
 
-- [Specification and implementation decisions](docs/plan.md)
+- [Trello parity implementation coverage](docs/trello-parity-progress.md)
+- [Trello parity plan](docs/trello-parity-plan.md)
+- [Original task-tracker specification](docs/plan.md)
 - [Installed framework contracts and blockers](docs/framework-contracts.md)
 - [Commands, results and requirement-to-test evidence](docs/verification.md)
 - [Local operations and future deployment checklist](docs/operations.md)

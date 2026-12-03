@@ -1,0 +1,107 @@
+import { it, expect } from 'vitest';
+import { chromium } from 'playwright';
+import { startCrmFixture } from './fixture.mjs';
+it('creates and links records, moves leads, logs activity, filters and retains saved edits on reload', async () => {
+  const fixture = await startCrmFixture(); let browser;
+  try {
+    browser = await chromium.launch({ headless: true, channel: 'chrome' });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    page.setDefaultTimeout(5000);
+    const errors = []; page.on('pageerror', e => errors.push(e.message));
+    await page.goto(fixture.url); const ui = page.frameLocator('iframe');
+    await expect.poll(() => ui.getByRole('heading', { name: 'Sales pipeline' }).count()).toBe(1);
+    await page.screenshot({ path: '/private/tmp/minimal-crm-pipeline.png' });
+    await ui.getByRole('button', { name: '+ Add lead', exact: true }).first().click();
+    await ui.getByLabel('Lead title', { exact: true }).fill('Launch deal');
+    await ui.getByLabel('Or create company', { exact: true }).fill('Launch Co');
+    await ui.getByLabel('Or create person', { exact: true }).fill('Robin');
+    await ui.getByLabel('New person email').fill('robin@example.com');
+    await ui.getByLabel('Next action', { exact: true }).fill('Send proposal');
+    await ui.getByLabel('Follow-up date').fill('2026-10-01');
+    await ui.getByRole('button', { name: 'Create lead', exact: true }).click();
+    await expect.poll(() => ui.getByRole('status').innerText()).toBe('Saved');
+    await expect.poll(async () => (await fixture.state()).workspace.leads.some(l => l.data.title === 'Launch deal')).toBe(true);
+    await expect.poll(() => ui.getByRole('button', { name: 'Open lead Launch deal', exact: true }).count()).toBe(1);
+    await ui.getByRole('button', { name: 'Open lead Launch deal', exact: true }).click();
+    await ui.getByLabel('Lead stage', { exact: true }).selectOption('qualified');
+    await ui.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await expect.poll(() => ui.getByRole('status').innerText()).toBe('Saved');
+    await expect.poll(async () => (await fixture.state()).workspace.leads.find(l => l.data.title === 'Launch deal').data.stage).toBe('qualified');
+    await ui.getByRole('button', { name: 'Open lead Launch deal', exact: true }).dragTo(ui.getByRole('region', { name: 'Won leads' }));
+    await expect.poll(async () => (await fixture.state()).workspace.leads.find(l => l.data.title === 'Launch deal').data.stage).toBe('won');
+    await ui.getByRole('button', { name: 'Companies', exact: true }).click();
+    await ui.getByRole('button', { name: 'Launch Co', exact: true }).click();
+    await expect.poll(() => ui.getByRole('button', { name: 'Robin', exact: true }).count()).toBe(1);
+    await ui.getByRole('button', { name: 'Robin', exact: true }).click();
+    await ui.locator('dialog').getByLabel('Contact status', { exact: true }).selectOption('engaged');
+    await ui.getByLabel('Phone', { exact: true }).fill('+1 555 1234');
+    await ui.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await expect.poll(() => ui.getByRole('status').innerText()).toBe('Saved');
+    await ui.getByRole('button', { name: 'Launch Co', exact: true }).click();
+    await ui.getByRole('button', { name: 'Robin', exact: true }).click();
+    await ui.getByLabel('Add a note', { exact: true }).fill('Great first meeting.');
+    await ui.getByRole('button', { name: 'Log interaction' }).click();
+    await expect.poll(() => ui.getByText('Great first meeting.', { exact: true }).count()).toBe(1);
+    await ui.getByRole('button', { name: 'Close details' }).click();
+    await page.reload();
+    await expect.poll(() => ui.getByRole('heading', { name: 'Sales pipeline' }).count()).toBe(1);
+    await ui.getByRole('button', { name: 'People', exact: true }).click();
+    await ui.getByRole('searchbox', { name: 'Search CRM' }).fill('Robin');
+    await expect.poll(() => ui.getByRole('button', { name: 'Robin', exact: true }).count()).toBe(1);
+    await ui.getByRole('button', { name: 'Robin', exact: true }).click();
+    expect(await ui.getByLabel('Phone', { exact: true }).inputValue()).toBe('+1 555 1234');
+    expect(await ui.getByLabel('Contact status', { exact: true }).last().inputValue()).toBe('engaged');
+    await ui.getByRole('button', { name: 'Close details' }).click();
+    await ui.getByRole('searchbox', { name: 'Search CRM' }).fill('');
+    await ui.getByRole('button', { name: 'Pipeline', exact: true }).click();
+    await ui.getByLabel('Follow-up', { exact: true }).selectOption('overdue');
+    await expect.poll(() => ui.getByRole('button', { name: 'Open lead Acme pilot', exact: true }).count()).toBe(1);
+    expect(await ui.getByRole('button', { name: 'Open lead Launch deal', exact: true }).count()).toBe(0);
+    for (const width of [320, 390, 560]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await ui.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await page.screenshot({ path: '/private/tmp/minimal-crm-mobile.png' });
+    expect(errors).toEqual([]);
+  } finally { await browser?.close(); await fixture.close(); }
+});
+
+it('creates companies and people from their editors, keeps rejected lead drafts and renders untrusted notes as text', async () => {
+  const fixture = await startCrmFixture(); let browser;
+  try {
+    browser = await chromium.launch({ headless: true, channel: 'chrome' });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+    page.setDefaultTimeout(5000); await page.goto(fixture.url);
+    const ui = page.frameLocator('iframe');
+    await expect.poll(() => ui.getByRole('heading', { name: 'Sales pipeline' }).count()).toBe(1);
+    await ui.getByRole('button', { name: 'Companies', exact: true }).click();
+    await ui.getByRole('button', { name: '+ Add company', exact: true }).click();
+    await ui.getByLabel('Company name', { exact: true }).fill('Beacon Works');
+    await ui.getByLabel('Website', { exact: true }).fill('https://example.com');
+    await ui.getByRole('button', { name: 'Create company', exact: true }).click();
+    await expect.poll(() => ui.getByRole('status').innerText()).toBe('Saved');
+    await ui.getByRole('button', { name: 'Beacon Works', exact: true }).click();
+    await ui.getByRole('button', { name: '+ Add person', exact: true }).click();
+    await ui.getByLabel('Full name', { exact: true }).fill('Casey');
+    await ui.getByLabel('Job title', { exact: true }).fill('Founder');
+    await ui.getByRole('button', { name: 'Create person', exact: true }).click();
+    await expect.poll(() => ui.getByRole('status').innerText()).toBe('Saved');
+    await ui.getByRole('button', { name: 'Beacon Works', exact: true }).click();
+    await expect.poll(() => ui.getByRole('button', { name: 'Casey', exact: true }).count()).toBe(1);
+    await ui.getByLabel('Add a note', { exact: true }).fill('<script>alert("unsafe")</script>');
+    await ui.getByRole('button', { name: 'Log interaction' }).click();
+    await expect.poll(() => ui.getByText('<script>alert("unsafe")</script>', { exact: true }).count()).toBe(1);
+    expect(await ui.locator('#crm-activity script').count()).toBe(0);
+    await page.screenshot({ path: '/private/tmp/minimal-crm-company.png' });
+    await ui.getByRole('button', { name: 'Close details' }).click();
+    await ui.getByRole('button', { name: 'Pipeline', exact: true }).click();
+    await ui.getByRole('button', { name: 'Open lead Acme pilot', exact: true }).click();
+    await ui.getByLabel('Lead title', { exact: true }).fill('My unsaved draft');
+    const stale = (await fixture.state()).workspace.leads.find(l => l.data.title === 'Acme pilot');
+    await fixture.call('pipeline.saveLead', { id: stale.id, expectedRevision: stale.data.revision, patch: { stage: 'contacted' } });
+    await ui.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await expect.poll(() => ui.locator('#dialog-status').innerText()).toContain('This lead changed');
+    expect(await ui.getByLabel('Lead title', { exact: true }).inputValue()).toBe('My unsaved draft');
+    expect((await fixture.state()).workspace.leads.find(l => l.id === stale.id).data.title).toBe('Acme pilot');
+  } finally { await browser?.close(); await fixture.close(); }
+});

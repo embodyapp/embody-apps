@@ -1,0 +1,39 @@
+{
+  "name": "@embody-apps/gateway",
+  "private": true,
+  "version": "0.1.0",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": "^22.0.0 || ^24.0.0"
+  },
+  "scripts": {
+    "dev": "embody dev",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "start": "node --env-file-if-exists=.env dist/src/index.js",
+    "test:postgres": "vitest run --config vitest.postgres.config.ts",
+    "migrate": "node --env-file-if-exists=.env dist/src/migrate.js"
+  },
+  "dependencies": {
+    "@embody/cli": "^0.1.0",
+    "@embody/core": "^0.1.0",
+    "@embody/host": "^0.1.0",
+    "@embody/auth": "0.1.0",
+    "@embody/gateway": "0.1.0",
+    "@embody/storage": "0.1.0",
+    "@embody-apps/kanban": "workspace:*",
+    "@embody-apps/crm": "workspace:*",
+    "pg": "^8.23.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@embody/testing": "^0.1.0",
+    "@types/node": "^22.20.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.18",
+    "@types/pg": "^8.23.1",
+    "@modelcontextprotocol/sdk": "1.32.1"
+  }
+}

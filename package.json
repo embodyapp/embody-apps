@@ -22,7 +22,7 @@
     }
   },
   "scripts": {
-    "dev:gateway": "pnpm build && pnpm --filter @embody-apps/kanban exec node scripts/dev-gateway.mjs",
+    "dev:gateway": "pnpm --filter @embody-apps/kanban dev:gateway",
     "build": "pnpm -r --if-present run build",
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "pnpm -r --if-present run test",

@@ -1,5 +1,6 @@
 import { definePlugin, ForbiddenError, NotFoundError } from '@embody/core';
 import { TrelloClient, type TrelloReader } from './trello-client.js';
+import type { z } from 'zod';
 import { workspaceInput, workspaceSchema } from './schemas.js';
 export const trello = definePlugin({
   id: 'trello', version: '0.1.0',
@@ -8,7 +9,7 @@ export const trello = definePlugin({
     getWorkspace: {
       description: 'Read live Trello boards, lists and cards as GenUI. No boardId lists boards; boardId opens a board; listId filters before pagination; cardId opens details. Read-only, single configured organization/account.',
       input: workspaceInput, output: workspaceSchema,
-      handler: async (input, context) => {
+      handler: async (input: z.output<typeof workspaceInput>, context): Promise<z.output<typeof workspaceSchema>> => {
         const reader = context.services.get<TrelloReader>('trello.reader');
         if (context.principal.orgId !== reader.orgId) throw new ForbiddenError('This organization has no Trello connection.');
         const base = { connected: reader.configured, message: '', board: null, boards: [], lists: [], cards: [], selectedCard: null,

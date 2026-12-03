@@ -25,6 +25,9 @@ importers:
       '@embody-apps/codex-theme':
         specifier: workspace:*
         version: link:../../packages/codex-theme
+      '@embody-apps/kanban-design':
+        specifier: workspace:*
+        version: link:../../packages/kanban-design
       '@embody/cli':
         specifier: file:../../.embody/framework/cli
         version: file:.embody/framework/cli(zod@4.6.7)
@@ -37,6 +40,9 @@ importers:
       '@embody/host':
         specifier: file:../../.embody/framework/host
         version: file:.embody/framework/host
+      '@modelcontextprotocol/ext-apps':
+        specifier: 1.7.5
+        version: 1.7.5(@modelcontextprotocol/sdk@1.32.1(zod@4.6.7))(zod@4.6.7)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -50,18 +56,76 @@ importers:
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+      playwright:
+        specifier: 1.58.2
+        version: 1.58.2
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
       vitest:
         specifier: ^4.0.18
-        version: 4.1.11(@types/node@22.20.5)(vite@8.3.2(@types/node@22.20.5)(esbuild@0.28.2))
+        version: 4.1.11(@types/node@22.20.5)(vite@8.3.2(@types/node@22.20.5))
+
+  apps/gateway:
+    dependencies:
+      '@embody-apps/crm':
+        specifier: workspace:*
+        version: link:../crm
+      '@embody-apps/kanban':
+        specifier: workspace:*
+        version: link:../kanban
+      '@embody/auth':
+        specifier: file:../../.embody/framework/auth
+        version: file:.embody/framework/auth
+      '@embody/cli':
+        specifier: file:../../.embody/framework/cli
+        version: file:.embody/framework/cli(zod@4.6.7)
+      '@embody/core':
+        specifier: file:../../.embody/framework/core
+        version: file:.embody/framework/core
+      '@embody/gateway':
+        specifier: file:../../.embody/framework/gateway
+        version: file:.embody/framework/gateway(zod@4.6.7)
+      '@embody/host':
+        specifier: file:../../.embody/framework/host
+        version: file:.embody/framework/host
+      '@embody/storage':
+        specifier: file:../../.embody/framework/storage
+        version: file:.embody/framework/storage
+      pg:
+        specifier: ^8.23.0
+        version: 8.23.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@embody/testing':
+        specifier: file:../../.embody/framework/testing
+        version: file:.embody/framework/testing
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.1
+        version: 1.32.1(zod@4.6.7)
+      '@types/node':
+        specifier: ^22.20.1
+        version: 22.20.5
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.0.18
+        version: 4.1.11(@types/node@22.20.5)(vite@8.3.2(@types/node@22.20.5))
 
   apps/kanban:
     dependencies:
       '@embody-apps/codex-theme':
         specifier: workspace:*
         version: link:../../packages/codex-theme
+      '@embody-apps/kanban-design':
+        specifier: workspace:*
+        version: link:../../packages/kanban-design
       '@embody/cli':
         specifier: file:../../.embody/framework/cli
         version: file:.embody/framework/cli(zod@4.6.7)
@@ -74,6 +138,9 @@ importers:
       '@embody/host':
         specifier: file:../../.embody/framework/host
         version: file:.embody/framework/host
+      '@modelcontextprotocol/ext-apps':
+        specifier: 1.7.5
+        version: 1.7.5(@modelcontextprotocol/sdk@1.32.1(zod@4.6.7))(zod@4.6.7)
       '@modelcontextprotocol/sdk':
         specifier: 1.32.1
         version: 1.32.1(zod@4.6.7)
@@ -104,13 +171,58 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^4.0.18
-        version: 4.1.11(@types/node@22.20.5)(vite@8.3.2(@types/node@22.20.5)(esbuild@0.28.2))
+        version: 4.1.11(@types/node@22.20.5)(vite@8.3.2(@types/node@22.20.5))
 
-  packages/codex-theme:
+  apps/trello:
+    dependencies:
+      '@embody-apps/codex-theme':
+        specifier: workspace:*
+        version: link:../../packages/codex-theme
+      '@embody/cli':
+        specifier: file:../../.embody/framework/cli
+        version: file:.embody/framework/cli(zod@4.6.7)
+      '@embody/core':
+        specifier: file:../../.embody/framework/core
+        version: file:.embody/framework/core
+      '@embody/genui':
+        specifier: file:../../.embody/framework/genui
+        version: file:.embody/framework/genui
+      '@embody/host':
+        specifier: file:../../.embody/framework/host
+        version: file:.embody/framework/host
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
+      '@embody/testing':
+        specifier: file:../../.embody/framework/testing
+        version: file:.embody/framework/testing
+      '@types/node':
+        specifier: ^22.20.1
+        version: 22.20.5
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      playwright:
+        specifier: 1.58.2
+        version: 1.58.2
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
+      vitest:
+        specifier: ^4.0.18
+        version: 4.1.11(@types/node@22.20.5)(vite@8.3.2(@types/node@22.20.5))
+
+  packages/codex-theme:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.5
+        version: 22.20.5
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  packages/kanban-design: {}
 
 packages:
 
@@ -1688,7 +1800,7 @@ snapshots:
       chai: 6.3.0
       tinyrainbow: 3.2.0
 
-  '@vitest/mocker@4.1.11(vite@8.3.2(@types/node@22.20.5)(esbuild@0.28.2))':
+  '@vitest/mocker@4.1.11(vite@8.3.2(@types/node@22.20.5))':
     dependencies:
       '@vitest/spy': 4.1.11
       estree-walker: 3.0.3
@@ -2468,10 +2580,10 @@ snapshots:
       esbuild: 0.28.2
       fsevents: 2.3.3
 
-  vitest@4.1.11(@types/node@22.20.5)(vite@8.3.2(@types/node@22.20.5)(esbuild@0.28.2)):
+  vitest@4.1.11(@types/node@22.20.5)(vite@8.3.2(@types/node@22.20.5)):
     dependencies:
       '@vitest/expect': 4.1.11
-      '@vitest/mocker': 4.1.11(vite@8.3.2(@types/node@22.20.5)(esbuild@0.28.2))
+      '@vitest/mocker': 4.1.11(vite@8.3.2(@types/node@22.20.5))
       '@vitest/pretty-format': 4.1.11
       '@vitest/runner': 4.1.11
       '@vitest/snapshot': 4.1.11

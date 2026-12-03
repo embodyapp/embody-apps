@@ -1,24 +1,28 @@
-# codexTheme
+# Embody theme
 
-Reusable, app-owned styling plugin for Embody GenUI's standard web renderer.
-Codex-inspired neutral colors, system typography, quiet rounded cards, responsive
-columns, visible keyboard focus and light/dark mode. No remote fonts, scripts or
-network requests. This is an independent visual theme, not an official OpenAI theme.
+Shared brand primitives and standard GenUI styling, based on [tryembody.com](https://tryembody.com).
+The package keeps its existing workspace name for compatibility; new consumers use `embodyTheme`.
 
 ```ts
-import { codexTheme } from '@embody-apps/codex-theme';
+import { embodyTheme, brandCss } from '@embody-apps/codex-theme';
 
-defineView({
-  // ...props, version, callableTargets and fallback...
-  resource: codexTheme.apply({ text: trustedBuiltHtml }),
-});
+// Standard GenUI: apply before registering the immutable HTML resource.
+const resource = embodyTheme.apply({ text: trustedBuiltHtml });
+// Custom workspaces: inline brandCss before the component stylesheet at build time.
 ```
 
-Apply once to trusted, static app HTML before registering the view. The returned
-resource retains its metadata; GenUI then hashes the themed resource normally.
-The view's CSP must permit inline styles, as the standard renderer already requires.
-This package styles the existing renderer; it adds no business plugin, actions or
-permissions. It bridges the current candidate's lack of a native theme option and
-does not modify the installed Embody packages. Visuals follow the host-inherited
-color scheme, falling back to the system preference. Text/terminal fallbacks keep
-their own rendering. Kanban's business data and actions remain authoritative.
+`brand.css` owns the cream/plum palette, yellow actions, pastel accents, typography
+and wordmark primitives. `src/index.ts` adapts standard GenUI controls and cards.
+Kanban and CRM share component styles in `@embody-apps/kanban-design`.
+
+Outfit and Plus Jakarta Sans variable fonts (Latin subset) are bundled under the
+SIL Open Font License; licenses are in `fonts/`. Other scripts use system fallbacks.
+The server/build-time export embeds font data in the CSS. Resources must allow
+`style-src 'unsafe-inline'` and `font-src data:`; no external font connection or
+new application permissions are needed. Fonts and CSS are included before GenUI
+computes resource integrity. Standard and custom interfaces consistently use the
+light Embody palette, including inside dark hosts. Keyboard focus, reduced motion,
+forced colors and narrow layouts remain supported.
+
+The legacy `codexTheme` export is an alias of `embodyTheme`. No business actions,
+plugins, framework internals or text/terminal fallbacks are changed by the theme.

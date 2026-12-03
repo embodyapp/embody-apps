@@ -1,0 +1,64 @@
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { createTestHarness, type TestHarness } from '@embody/testing';
+import { plugins } from './plugins.js';
+import { crmSchema, detailSchema } from './crm-schema.js';
+let h: TestHarness;
+beforeEach(async () => { h = await createTestHarness({ plugins }); });
+afterEach(async () => { await h.close(); });
+const quick = (input = {}) => h.call('pipeline.quickAdd', { title: 'Pilot project', companyName: 'Acme', personName: 'Ada', ...input }) as Promise<{ id: string }>;
+const workspace = async () => crmSchema.parse(await h.call('pipeline.getWorkspace', {}));
+it('creates company, person and lead atomically with minimal fields and preserves partial edits', async () => {
+  const { id } = await quick(); let view = await workspace();
+  expect(view.companies).toHaveLength(1); expect(view.people).toHaveLength(1);
+  expect(view.people[0].data).toMatchObject({ email: '', status: 'new', phone: '' });
+  expect(view.leads[0].data).toMatchObject({ accountId: view.companies[0].id, contactId: view.people[0].id, stage: 'new' });
+  await h.call('pipeline.saveLead', { id, expectedRevision: 0, patch: { nextAction: 'Call Ada', followUp: '2026-11-01' } });
+  await h.call('pipeline.saveLead', { id, expectedRevision: 1, patch: { title: 'Updated pilot' } });
+  expect((await workspace()).leads[0].data).toMatchObject({ revision: 2, title: 'Updated pilot', nextAction: 'Call Ada', followUp: '2026-11-01' });
+});
+it('rejects foreign contacts and rolls back an inline company creation on failure', async () => {
+  await quick(); const before = await workspace();
+  await expect(quick({ companyName: 'Rollback company', contactId: before.people[0].id, personName: '' })).rejects.toThrow('must belong');
+  expect((await workspace()).companies).toHaveLength(1);
+  await expect(h.call('pipeline.lead.update', { id: before.leads[0].id, data: { accountId: crypto.randomUUID() } })).rejects.toThrow('immutable');
+});
+it('records stage and contact status history with server attribution and rejects stale or forged revisions', async () => {
+  const { id } = await quick(); const before = await workspace(); const agent = h.asAgent('crm-assistant');
+  await agent.call('pipeline.saveLead', { id, expectedRevision: 0, patch: { stage: 'qualified' } });
+  await expect(h.call('pipeline.saveLead', { id, expectedRevision: 0, patch: { stage: 'lost' } })).rejects.toThrow('changed');
+  await expect(h.call('pipeline.lead.update', { id, data: { revision: 99 } })).rejects.toThrow('server-owned');
+  await agent.call('relationships.contact.update', { id: before.people[0].id, data: { status: 'engaged', phone: '+123456' } });
+  const activity = detailSchema.parse(await h.call('pipeline.getActivity', { accountId: before.companies[0].id }));
+  expect(activity.activities).toHaveLength(2);
+  expect(activity.activities.map(a => a.data.sequence)).toEqual([1, 2]);
+  expect(activity.activities.every(a => a.data.authorId === 'crm-assistant')).toBe(true);
+  expect(activity.activities[0].data.body).toContain('new → qualified');
+  expect(activity.activities[1].data.body).toContain('new → engaged');
+  expect((await workspace()).leads[0].data.stage).toBe('qualified');
+});
+it('enforces note references, immutable history, archival and tenant isolation through ordinary CRUD', async () => {
+  const { id } = await quick(); const before = await workspace();
+  await quick({ companyName: 'Other company', personName: '' }); const view = await workspace();
+  const other = view.companies.find(c => c.id !== before.companies[0].id)!;
+  await expect(h.call('relationships.activity.create', { data: { accountId: other.id, leadId: id, kind: 'note', body: 'wrong link' } })).rejects.toThrow('belong');
+  const note = await h.asAgent('writer').call('relationships.activity.create', { data: { accountId: before.companies[0].id, leadId: id, kind: 'call', body: 'Called Ada', authorId: 'forged', sequence: 99 } }) as { id: string };
+  expect(await h.call('relationships.activity.get', { id: note.id })).toMatchObject({ data: { authorId: 'writer', sequence: 1 } });
+  await expect(h.call('relationships.activity.delete', { id: note.id })).rejects.toThrow('cannot be deleted');
+  const foreign = h.as({ ...h.principal, orgId: 'foreign' });
+  expect(crmSchema.parse(await foreign.call('pipeline.getWorkspace', {})).leads).toEqual([]);
+  await expect(foreign.call('pipeline.quickAdd', { title: 'Foreign', accountId: before.companies[0].id })).rejects.toThrow('exist in this organization');
+  await h.call('relationships.account.update', { id: before.companies[0].id, data: { status: 'archived' } });
+  await expect(h.call('pipeline.saveLead', { id, expectedRevision: 0, patch: { stage: 'won' } })).rejects.toThrow('Restore');
+  await h.call('pipeline.saveLead', { id, expectedRevision: 0, patch: { archived: true } });
+  await expect(h.call('pipeline.lead.delete', { id })).rejects.toThrow('cannot be deleted');
+});
+it('paginates company history without losing equal-time notes and denies unscoped writes', async () => {
+  await quick(); const view = await workspace(); const accountId = view.companies[0].id;
+  for (let i = 0; i < 52; i++) await h.call('relationships.activity.create', { data: { accountId, kind: 'note', body: `Note ${i}` } });
+  const first = detailSchema.parse(await h.call('pipeline.getActivity', { accountId }));
+  const second = detailSchema.parse(await h.call('pipeline.getActivity', { accountId, offset: first.nextOffset }));
+  expect(first.activities).toHaveLength(50); expect(second.activities).toHaveLength(2); expect(second.nextOffset).toBeNull();
+  expect(new Set([...first.activities, ...second.activities].map(a => a.id)).size).toBe(52);
+  await expect(h.as({ ...h.principal, scopes: [] }).call('pipeline.quickAdd', { title: 'Blocked', companyName: 'Blocked' })).rejects.toThrow();
+  expect((await workspace()).companies).toHaveLength(1);
+});
