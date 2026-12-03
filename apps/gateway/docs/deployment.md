@@ -1,5 +1,11 @@
 # Deployed demo
 
+> **Hosted profile (branch `feat/hosted-gateway`, not deployed yet).** The gateway now uses the
+> hosted workspace gateway: credentials and the app catalog (enabled/disabled) live in an
+> `embody_platform` schema, admin routes back the Embody admin console, and every route is
+> prefixed with `/w/ws_demo0001`. See [Switching to the hosted profile](#switching-to-the-hosted-profile).
+> The details below describe the 2026-10-29 reference deployment that is still live.
+
 Deployed 2026-10-29 to GCP project `embody-cloud`.
 
 - Gateway: https://embody-demo-vtnbajr3sq-lz.a.run.app
@@ -129,3 +135,43 @@ SHA-256 certificate fingerprint:
 Cloud Build could not read its source archive using the default compute identity.
 The image was built locally and pushed with a temporary registry login instead;
 no broad builder permissions were added.
+
+## Switching to the hosted profile
+
+Run from the repository root with Node 24, after `pnpm --filter @embody-apps/gateway... build`.
+Every step reads the admin connection from the root `.env` and writes generated values to
+ignored `apps/gateway/.env` (mode 0600). No step prints a secret, and each can be re-run.
+
+1. **Back up** the app schemas (Supabase dashboard backup, or `pg_dump -n embody_kanban -n embody_crm`).
+2. **Platform schema:** `node apps/gateway/scripts/configure-hosted.mjs platform`
+   creates `embody_platform`, a `NOLOGIN` owner and a runtime role with table DML only, and
+   the three platform tables. App runtime roles get no access to it, and it gets none to theirs.
+3. **Credentials:** `node apps/gateway/scripts/configure-hosted.mjs credentials` creates
+   `ws_demo0001` and issues `DEMO_OWNER_TOKEN` (call + operate), `DEMO_AGENT_TOKEN`
+   (call, same restricted scopes as before) and `DEMO_CONSOLE_TOKEN` (operate only), 30 days.
+   It removes `GATEWAY_CREDENTIALS_JSON` and `DEMO_ORG_ID` from the local file.
+4. **Org id:** `node apps/gateway/scripts/configure-hosted.mjs rename-org` moves every
+   `org_id = 'demo'` row in both app schemas to `ws_demo0001`, one transaction per schema,
+   checking row counts. It refuses to merge into an id that already has rows. Run it right
+   before the deploy; the old revision sees no data afterwards.
+5. **Deploy:** build and push the image as before, then `node apps/gateway/scripts/deploy.mjs <image@sha256:…>`.
+   It prints the current revision (the rollback target) before changing anything, uploads a
+   new secret version with `DEMO_WORKSPACE_ID`, the three database URLs and the signing key,
+   and writes `EMBODY_GATEWAY_URL=https://…/w/ws_demo0001` locally. On first boot the gateway
+   adds Kanban and CRM to the catalog; later boots only refresh their registration.
+6. **Verify:** `node apps/gateway/scripts/smoke.mjs https://embody-demo-vtnbajr3sq-lz.a.run.app/w/ws_demo0001`
+   (owner + agent MCP, GenUI, admin listing with the console token), then
+   `node apps/gateway/scripts/verify-brand.mjs`.
+7. **Clients:** MCP is now `…/w/ws_demo0001/mcp`. `client.mjs` picks the new URL up from
+   `apps/gateway/.env`; update any client that pins the old URL, such as the `kanban` entry in
+   `~/.codex/config.toml`, and give clients the new tokens.
+
+**Rollback:** `gcloud run services update-traffic embody-demo --region=europe-north1 --to-revisions=<previous>=100 --project=embody-cloud`
+restores the old revision with its old secret version. Then move the data back with
+`UPDATE … SET org_id = 'demo' WHERE org_id = 'ws_demo0001'` per table (or restore the backup).
+The old revision's env credentials expired on 2026-11-28, so they need renewing to be usable.
+The platform schema can stay; nothing else reads it.
+
+**Limits:** keep max instances at 1 for this demo. Bundled apps bind fixed loopback ports
+(18081, 18082), so overlapping revisions register identical endpoints. The platform schema
+shares the app database (schema- and role-level isolation, not a separate database).

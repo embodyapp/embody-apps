@@ -33,9 +33,11 @@ DEMO_TEST_DATABASE_URL=postgresql://postgres:TEST_PASSWORD@127.0.0.1:55439/postg
   pnpm --filter @embody-apps/gateway test:postgres
 ```
 
-This test resets only `embody_kanban` and `embody_crm` in that disposable database.
-It verifies actual PostgreSQL MCP/GenUI calls, scope denials, RLS/schema isolation,
-concurrent graph edits, local event handling, and restart persistence.
+This test resets only `embody_kanban`, `embody_crm` and `embody_platform` in that disposable database.
+Use a fresh server: an existing `embody_platform_runtime` role with another password is never overwritten.
+It verifies the platform schema and org rename, actual PostgreSQL MCP/GenUI calls, scope
+denials, admin disable/enable and revocation, RLS/schema isolation, local event handling, and
+restart persistence (a disabled app stays disabled).
 
 Create a sanitized build context with:
 
@@ -46,8 +48,10 @@ node apps/gateway/scripts/prepare-release.mjs /tmp/embody-demo-release
 Only selected source packages and the pinned framework snapshot are copied;
 local databases, credentials, generated outputs and logs are excluded.
 Deploy the image with min instances 0, max instances 1 and request-based billing.
-The service needs only runtime database URLs, hashed credential records and its
-signing key from Secret Manager. It never needs the Supabase admin password.
+The service needs only runtime database URLs (Kanban, CRM, platform), the workspace id and its
+signing key from Secret Manager. Credentials and the app catalog live in the `embody_platform`
+schema (hosted profile, routes under `/w/<workspace>`); see `docs/deployment.md` for the switch.
+It never needs the Supabase admin password.
 
 The combined container shares memory and a service identity across its apps.
 This is a single-organization demo. Failed event drains retry on a subsequent

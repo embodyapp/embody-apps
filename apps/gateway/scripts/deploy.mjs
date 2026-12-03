@@ -12,11 +12,12 @@ const secret = `${service}-runtime`;
 const image = process.argv[2];
 if (!image || !image.startsWith(`${registryRegion}-docker.pkg.dev/${project}/`) || !image.includes('@sha256:')) throw new Error('Supply the reviewed immutable image digest');
 const env = parseEnv(await readFile(new URL('../.env',import.meta.url),'utf8'));
-const variables = Object.fromEntries(['DEMO_ORG_ID','KANBAN_DATABASE_URL','CRM_DATABASE_URL','GATEWAY_JWT_SECRET','GATEWAY_CREDENTIALS_JSON'].map(key => {
-  if (!env[key]) throw new Error(`Missing ${key}; run configure first`);
+// Hosted profile: credentials and catalog live in the platform schema; only connection strings,
+// the workspace id and the signing key go into the runtime secret.
+const variables = Object.fromEntries(['DEMO_WORKSPACE_ID','KANBAN_DATABASE_URL','CRM_DATABASE_URL','PLATFORM_DATABASE_URL','GATEWAY_JWT_SECRET'].map(key => {
+  if (!env[key]) throw new Error(`Missing ${key}; run configure.mjs and configure-hosted.mjs first`);
   return [key,env[key]];
 }));
-JSON.parse(variables.GATEWAY_CREDENTIALS_JSON);
 function gcloud(args, optional=false) {
   const result = spawnSync('gcloud',[...args,`--project=${project}`,'--quiet'],{encoding:'utf8'});
   if (result.status !== 0 && !optional) throw new Error(`gcloud ${args.slice(0,3).join(' ')} failed: ${result.stderr}`);
@@ -27,6 +28,9 @@ function missing(result) {
   if (!/NOT_FOUND|not found|does not exist/i.test(result.stderr)) throw new Error('GCP resource inspection failed; refusing to assume resource is missing');
   return true;
 }
+// Record the serving revision first so a rollback target is known before anything changes.
+const previous = gcloud(['run','services','describe',service,`--region=${region}`,'--format=value(status.latestReadyRevisionName)'],true).stdout.trim();
+if (previous) console.log(`Current revision (rollback target): ${previous}`);
 if (missing(gcloud(['iam','service-accounts','describe',identity],true))) gcloud(['iam','service-accounts','create',`${service}-run`,'--display-name=Embody demo runtime']);
 if (missing(gcloud(['secrets','describe',secret],true))) gcloud(['secrets','create',secret,'--replication-policy=automatic']);
 const dir = await mkdtemp(join(tmpdir(),'embody-demo-secrets-'));
@@ -43,10 +47,11 @@ try {
     '--set-env-vars=DEMO_CONFIG_FILE=/var/run/secrets/demo/runtime.json',
     `--set-secrets=/var/run/secrets/demo/runtime.json=${secret}:${version}`,
     '--format=value(status.url)']);
-  const url=result.stdout.trim();
+  const url=`${result.stdout.trim()}/w/${variables.DEMO_WORKSPACE_ID}`;
   const localEnv=new URL('../.env',import.meta.url);
   const current=(await readFile(localEnv,'utf8')).split('\n').filter(line=>!line.startsWith('EMBODY_GATEWAY_URL='));
   await writeFile(localEnv,current.join('\n').trimEnd()+`\nEMBODY_GATEWAY_URL='${url}'\n`,{mode:0o600});
-  console.log(`Deployed gateway: ${url}`);
+  console.log(`Deployed gateway: ${url} (MCP: ${url}/mcp)`);
+  if (previous) console.log(`Roll back with: gcloud run services update-traffic ${service} --region=${region} --to-revisions=${previous}=100 --project=${project}`);
   console.log('Owner/agent tokens remain in ignored apps/gateway/.env; database admin credentials were not uploaded.');
 } finally { await rm(dir,{recursive:true,force:true}); }

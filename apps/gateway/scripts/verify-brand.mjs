@@ -8,7 +8,7 @@ import kanban from '../../kanban/dist/embody.config.js';
 import crm from '../../crm/dist/embody.config.js';
 
 const env = parseEnv(await readFile(new URL('../.env', import.meta.url), 'utf8'));
-const url = 'https://embody-demo-vtnbajr3sq-lz.a.run.app';
+const url = `https://embody-demo-vtnbajr3sq-lz.a.run.app/w/${env.DEMO_WORKSPACE_ID}`;
 if (env.EMBODY_GATEWAY_URL !== url || !env.DEMO_AGENT_TOKEN) throw new Error('Expected demo gateway configuration is missing');
 const hash = value => createHash('sha256').update(value).digest('hex');
 const views = [

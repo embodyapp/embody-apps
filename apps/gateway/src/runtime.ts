@@ -1,18 +1,23 @@
-import { randomBytes } from 'node:crypto';
 import { Kernel } from '@embody/core';
 import { gatewayJwtVerifier } from '@embody/auth';
 import { compileHostPresentation, createHost, type AppDefinition } from '@embody/host';
-import { AuthChain, GatewayRegistry, apiKeyProvider, createGateway, FixedWindowRateLimiter, jsonLineAuditSink, type ApiKeyRecord } from '@embody/gateway';
+import { createWorkspaceGateway, FixedWindowRateLimiter, jsonLineAuditSink, type GatewayStore } from '@embody/gateway';
 import type { StorageConnection } from '@embody/storage';
+import { syncCatalog, type BundledRegistration } from './platform.js';
 
 export interface DemoApp { definition: AppDefinition; storage: StorageConnection; port?: number }
+/**
+ * Hosted profile: one workspace, bundled loopback app hosts, and a workspace gateway whose
+ * credentials and app catalog (including enabled/disabled state) live in the platform store.
+ * Routes are prefixed with /w/<workspaceId>. Org id == workspace id for every request.
+ */
 export async function startDemo(options: {
-  apps: DemoApp[]; orgId: string; records: ApiKeyRecord[]; signingKey: Uint8Array;
+  apps: DemoApp[]; store: GatewayStore; workspaceId: string; signingKey: Uint8Array;
   issuer?: string; port?: number; host?: string;
 }) {
   const issuer = options.issuer ?? 'embody-demo';
   const hosts: { kernel: Kernel; host: ReturnType<typeof createHost>; storage: StorageConnection; endpoint: string }[] = [];
-  let gateway: ReturnType<typeof createGateway> | undefined;
+  let gateway: ReturnType<typeof createWorkspaceGateway> | undefined;
   let stopped = false;
   async function stop() {
     if (stopped) return;
@@ -25,7 +30,7 @@ export async function startDemo(options: {
   // Run durable local events during requests, never on an idle CPU timer. The
   // demo has one organization; PostgreSQL RLS remains enabled for every operation.
   async function drain(item: typeof hosts[number]) {
-    await item.storage.transaction(options.orgId, async tx => {
+    await item.storage.transaction(options.workspaceId, async tx => {
       const pending = await tx.outbox.list({ status: 'pending', limit: 100 });
       for (const event of pending) {
         if (Date.parse(event.scheduledAt) > Date.now()) continue;
@@ -37,7 +42,7 @@ export async function startDemo(options: {
     });
   }
   try {
-    const registrations = [];
+    const registrations: BundledRegistration[] = [];
     for (const spec of options.apps) {
       const kernel = new Kernel({ plugins: spec.definition.plugins, storage: spec.storage });
       await kernel.boot();
@@ -51,15 +56,12 @@ export async function startDemo(options: {
       hosts.push(item);
       await host.start();
       item.endpoint = await host.app.listen({ host: '127.0.0.1', port: spec.port ?? 0 });
-      registrations.push({ protocolVersion: 1 as const, appId: spec.definition.appId,
+      registrations.push({ protocolVersion: 1, appId: spec.definition.appId,
         version: spec.definition.version, endpoint: item.endpoint,
         healthCheckUrl: `${item.endpoint}/health`, manifest: presentation.manifest });
     }
-    const credentials = Object.fromEntries(registrations.map(app => [app.appId, randomBytes(32).toString('hex')]));
-    // Fixed process-local catalog: no remote registrations, TTL heartbeat, or timer.
-    const registry = new GatewayRegistry({ credentials, allowPrivateEndpoints: true,
-      allowedOrigins: hosts.map(item => item.endpoint), ttlMs: Number.MAX_SAFE_INTEGER });
-    for (const registration of registrations) registry.register(registration, credentials[registration.appId]);
+    // Registration belongs to this deployment: refresh endpoints/manifests, never app state.
+    await syncCatalog(options.store, options.workspaceId, registrations);
     const loopbackFetch: typeof fetch = async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : String(input));
       const item = hosts.find(candidate => candidate.endpoint === url.origin);
@@ -75,21 +77,19 @@ export async function startDemo(options: {
       await drain(item);
       return new Response(body, { status: response.status, headers: response.headers });
     };
-    gateway = createGateway({ registry, registrationRoutes: false, environment: 'production',
-      auth: new AuthChain([apiKeyProvider(options.records)]),
+    gateway = createWorkspaceGateway({ store: options.store,
       token: { issuer, key: options.signingKey, ttlSeconds: 60 },
       limiter: new FixedWindowRateLimiter(120, 60_000),
       audit: jsonLineAuditSink(line => process.stdout.write(line)), fetch: loopbackFetch });
-    gateway.get('/health', () => ({ live: true, ready: true }));
     // MCP POST responses still stream finite tool results. Reject standalone GET
     // event streams so an idle client cannot pin a billed Cloud Run instance.
     gateway.addHook('onRequest', async (request, reply) => {
-      if (request.method === 'GET' && /^\/mcp(?:\/|$)/.test(request.url)) {
+      if (request.method === 'GET' && /^\/w\/[^/]+\/mcp(?:[/?]|$)/.test(request.url)) {
         reply.header('allow', 'POST, DELETE');
         return reply.code(405).send({ error: 'Use request-bound MCP POST transport' });
       }
     });
     const url = await gateway.listen({ host: options.host ?? '0.0.0.0', port: options.port ?? 8080 });
-    return { url, stop, hosts };
+    return { url, workspaceUrl: `${url}/w/${options.workspaceId}`, stop, hosts };
   } catch (error) { await stop(); throw error; }
 }
