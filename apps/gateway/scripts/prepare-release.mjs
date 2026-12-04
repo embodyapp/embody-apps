@@ -4,7 +4,8 @@ const destination = process.argv[2];
 if (!destination || !destination.startsWith('/')) throw new Error('Supply an absolute empty build-context directory');
 const root = resolve(import.meta.dirname, '../../..');
 const source = JSON.parse(await readFile(join(root,'.embody/framework/source.json'),'utf8'));
-if (source.commit !== '1beb29309e45d3cfc9bd2c17525b625513e3de98') throw new Error('Framework candidate changed; review before building');
+// d200894: hosted workspace gateway admin routes + platform store pool config (embody feat/admin-console-poc).
+if (source.commit !== 'd200894580bb605533a23a0dca2bcd1491fdfd2c') throw new Error('Framework candidate changed; review before building');
 const clean = path => {
   const name = basename(path);
   return !['node_modules','dist','.embody','.git','coverage'].includes(name)
