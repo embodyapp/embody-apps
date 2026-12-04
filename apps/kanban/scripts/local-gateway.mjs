@@ -10,7 +10,8 @@ export async function startLocalGateway({ apps, gatewayPort = 3032 }) {
   const issuer = 'embody-local-gateway';
   const credentials = Object.fromEntries(apps.map(({ config }) => [config.appId, randomBytes(32).toString('hex')]));
   const principal = { orgId: 'local', actorId: 'local-owner', actorType: 'human', roles: ['owner'],
-    scopes: ['kanban:*', 'tracker:*', 'crm:*', 'pipeline:*', 'relationships:*', 'sales:*', 'success:*', 'workspace:*'] };
+    scopes: ['kanban:*', 'tracker:*', 'crm:*', 'pipeline:*', 'relationships:*', 'sales:*', 'success:*', 'workspace:*',
+      'builder:*', 'drafts:*', 'preview:*', 'export:*', 'templates:*'] };
   const gateway = createGateway({
     environment: 'development',
     registry: new GatewayRegistry({ credentials, allowPrivateEndpoints: true,
