@@ -1,10 +1,22 @@
 # Deployed demo
 
-> **Hosted profile (branch `feat/hosted-gateway`, not deployed yet).** The gateway now uses the
-> hosted workspace gateway: credentials and the app catalog (enabled/disabled) live in an
-> `embody_platform` schema, admin routes back the Embody admin console, and every route is
-> prefixed with `/w/ws_demo0001`. See [Switching to the hosted profile](#switching-to-the-hosted-profile).
-> The details below describe the 2026-10-29 reference deployment that is still live.
+## Hosted profile, 2026-12-04 (live)
+
+- Gateway: https://embody-demo-vtnbajr3sq-lz.a.run.app/w/ws_demo0001 (MCP: append `/mcp`).
+  `/health` stays at the root. Unprefixed routes no longer work.
+- Revision `embody-demo-00003-49b`, image
+  `us-central1-docker.pkg.dev/embody-cloud/embody-test-m05-images/embody-demo@sha256:7f022468abc30c49bfbe4a4cda9c0fc4834e3c6f31a78a032d18d29b955206e2`,
+  framework embody `d200894`. Same limits as before (min 0, max 1, 0.08 vCPU, 256 MiB).
+- Rollback target: `embody-demo-styled-20261029` (see the rollback section below).
+- Supabase: new `embody_platform` schema (owner `embody_platform_owner`, runtime
+  `embody_platform_runtime` with table DML only); workspace `ws_demo0001`; credentials
+  `demo-owner`, `codex-demo`, `admin-console`, expiring 2027-01-03.
+- Org rename moved 48 Kanban and 40 CRM entities plus 148 outbox rows from `demo`.
+  Backup taken first: `~/embody-backups/embody-demo-20261203T113920Z.dump` (restore-tested).
+- Live checks passed: owner 88 tools, agent 26 tools, GenUI resources byte-identical to the
+  styled release, admin listing with the console token, existing board and 7 CRM accounts visible.
+
+The details below describe the 2026-10-29 reference deployment, now replaced.
 
 Deployed 2026-10-29 to GCP project `embody-cloud`.
 
