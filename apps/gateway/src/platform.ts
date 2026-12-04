@@ -61,12 +61,18 @@ export async function provisionPlatform(admin: PoolConfig, runtimePassword: stri
       await client.query('COMMIT');
     } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
   } finally { await pool.end(); }
-  // Migrate as the schema owner (admin is a member) so the owner, not the admin, owns the tables.
+  // Migrate into the platform schema as the admin, then hand the tables to the owner role.
+  // Only search_path is passed as a startup option: Supabase's pooler drops a startup `role`.
   const store = new PostgresGatewayStore({ ...admin, max: 1,
-    options: `-c role=${OWNER} -c search_path=${PLATFORM_SCHEMA},pg_catalog` }, policy);
+    options: `-c search_path=${PLATFORM_SCHEMA},pg_catalog` }, policy);
   try { await store.migrate(); } finally { await store.close(); }
   const grants = new Pool({ ...admin, max: 1 });
   try {
+    const tables = (await grants.query<{ tablename: string }>(
+      "SELECT tablename FROM pg_tables WHERE schemaname = $1 AND tablename LIKE 'embody_platform_%' ORDER BY 1", [PLATFORM_SCHEMA])).rows;
+    if (tables.length !== 3) throw new Error(`Expected 3 platform tables in ${PLATFORM_SCHEMA}, found ${tables.length}`);
+    for (const { tablename } of tables)
+      await grants.query(`ALTER TABLE ${ident(PLATFORM_SCHEMA)}.${ident(tablename)} OWNER TO ${ident(OWNER)}`);
     await grants.query(`SET ROLE ${ident(OWNER)};
       REVOKE ALL ON SCHEMA ${ident(PLATFORM_SCHEMA)} FROM PUBLIC;
       REVOKE ALL ON ALL TABLES IN SCHEMA ${ident(PLATFORM_SCHEMA)} FROM PUBLIC;
@@ -74,6 +80,9 @@ export async function provisionPlatform(admin: PoolConfig, runtimePassword: stri
       GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${ident(PLATFORM_SCHEMA)} TO ${ident(RUNTIME)};
       RESET ROLE;
       ALTER ROLE ${ident(RUNTIME)} SET search_path TO ${ident(PLATFORM_SCHEMA)}, pg_catalog;`);
+    const owners = (await grants.query<{ tableowner: string }>(
+      "SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname = $1", [PLATFORM_SCHEMA])).rows;
+    if (owners.length !== 1 || owners[0]!.tableowner !== OWNER) throw new Error('Platform tables are not owned by the platform owner role');
   } finally { await grants.end(); }
 }
 
