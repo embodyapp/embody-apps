@@ -36,7 +36,7 @@ it('returns bounded ordinary board data, supports next-page reads and isolates p
 it('publishes a static integrity-checked view bound to the exact board output schema', async () => {
   const manifest = compileGenUiManifest(config);
   expect(manifest.actions['tracker.getBoard'].presentation).toEqual({ view: 'board' });
-  expect(manifest.views?.board).toMatchObject({ resourceUri: 'ui://kanban/board@1.2.0', fallback: 'text', callableTargets: ['tracker.getBoard', 'tracker.moveTask'], integrity: genUiResourceIntegrity(config.genui.views.board.resource) });
+  expect(manifest.views?.board).toMatchObject({ resourceUri: 'ui://kanban/board@2.0.0', fallback: 'text', callableTargets: expect.arrayContaining(['tracker.getBoard', 'tracker.moveTask', 'tracker.moveCard', 'tracker.updateCard']), integrity: genUiResourceIntegrity(config.genui.views.board.resource) });
   expect(config.genui.views.board.props).toBe(boardSchema);
   const p = await project('Private project title'); await task(p.id, '<script>alert(1)</script>');
   const props = await h.call('tracker.getBoard', {});

@@ -25,7 +25,7 @@ it('publishes the GenUI board through the real app host manifest', async () => {
   const runtime = await createAppHost(config, { env: { NODE_ENV: 'development', PORT: '0', DATABASE_FILE: join(dir, 'data.sqlite') } });
   try {
     expect(runtime.manifest.actions['tracker.getBoard'].presentation).toEqual({ view: 'board' });
-    expect(runtime.manifest.views?.board.resourceUri).toBe('ui://kanban/board@1.2.0');
+    expect(runtime.manifest.views?.board.resourceUri).toBe('ui://kanban/board@2.0.0');
   } finally { await runtime.stop(); await rm(dir, { recursive: true, force: true }); }
 });
 it("preserves IDs, relationships and decision comments through restart and offline backup restore", async () => {

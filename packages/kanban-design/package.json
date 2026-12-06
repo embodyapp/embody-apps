@@ -1,0 +1,12 @@
+{
+  "name": "@embody-apps/kanban-design",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./theme.css": "./theme.css"
+  },
+  "engines": {
+    "node": "^22.0.0 || ^24.0.0"
+  }
+}

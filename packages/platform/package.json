@@ -1,0 +1,35 @@
+{
+  "name": "@embody-apps/platform",
+  "private": true,
+  "version": "0.1.0",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": "^22.0.0 || ^24.0.0"
+  },
+  "description": "The workspace gateway's control-plane data shared by the gateway and Admin: the release log, per-app token keys, the artifact store and cursor paging.",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@embody/core": "^0.1.0",
+    "@embody/gateway": "0.1.0",
+    "jose": "^6.2.12",
+    "pg": "^8.23.0",
+    "@embody/cloud-contracts": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.1",
+    "@types/pg": "^8.23.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.18"
+  }
+}

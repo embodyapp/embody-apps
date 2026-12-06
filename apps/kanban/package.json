@@ -16,7 +16,8 @@
     "test:gateway": "pnpm --filter @embody-apps/crm build && pnpm build && vitest run --config vitest.gateway.config.ts",
     "test:browser": "pnpm --filter @embody-apps/crm build && pnpm build && vitest run --config vitest.browser.config.ts",
     "prestart": "pnpm build",
-    "start": "node --env-file-if-exists=.env dist/src/index.js"
+    "start": "node --env-file-if-exists=.env dist/src/index.js",
+    "preview:browser": "pnpm build && node scripts/preview-board.mjs"
   },
   "dependencies": {
     "@embody-apps/codex-theme": "workspace:*",
@@ -24,8 +25,10 @@
     "@embody/core": "^0.1.0",
     "@embody/genui": "0.0.0",
     "@embody/host": "^0.1.0",
+    "@modelcontextprotocol/ext-apps": "1.7.5",
     "@modelcontextprotocol/sdk": "1.32.1",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@embody-apps/kanban-design": "workspace:*"
   },
   "devDependencies": {
     "@embody/auth": "0.1.0",

@@ -1,25 +1,38 @@
+import { brandCss } from './brand.js';
+export { brandCss } from './brand.js';
+
 /** An app-owned presentation plugin for Embody's standard web renderer. */
-const css = `
+const css = `${brandCss}
+
 :root {
-  color-scheme: light dark;
-  --codex-background: light-dark(#ffffff, #212121);
-  --codex-surface: light-dark(#ffffff, #262626);
-  --codex-hover: light-dark(#f5f5f5, #303030);
-  --codex-text: light-dark(#202020, #ececec);
-  --codex-muted: light-dark(#646464, #b0b0b0);
-  --codex-border: light-dark(#e5e5e5, #424242);
-  --codex-focus: light-dark(#585858, #c7c7c7);
+  --codex-background: var(--bg-canvas);
+  --codex-surface: var(--bg-card);
+  --codex-hover: var(--bg-canvas-subtle);
+  --codex-text: var(--text-main);
+  --codex-muted: var(--text-light);
+  --codex-border: var(--stroke-subtle);
+  --codex-focus: var(--color-deep-purple);
 }
 html { margin: 0; padding: 0; }
 body {
   margin: 0;
   background: var(--codex-background);
   color: var(--codex-text);
-  font: 400 13px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 400 13px/1.55 var(--font-body);
   -webkit-font-smoothing: antialiased;
 }
+.genui-view::before {
+  content: "embody.";
+  display: block;
+  font: 700 22px/1 var(--font-display);
+  letter-spacing: -1px;
+  color: var(--text-main);
+  padding: 12px 0 18px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--stroke-subtle);
+}
 html body .genui-view {
-  color-scheme: inherit;
+  color-scheme: light;
   font: inherit;
   color: var(--codex-text);
   background: var(--codex-background);
@@ -28,7 +41,7 @@ html body .genui-view {
 }
 .genui-view :is(h1,h2,h3,h4,h5,h6) {
   color: var(--codex-text);
-  font-family: inherit;
+  font-family: var(--font-display);
   line-height: 1.4;
   letter-spacing: -.015em;
   font-weight: 600;
@@ -82,20 +95,20 @@ html body .genui-view :is(input,select,textarea) {
   padding: 9px 12px;
   min-height: 36px;
 }
-html body button,
 html body .genui-view button {
-  font: 500 12px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 600 12px/1.4 var(--font-body);
   color: var(--codex-text);
-  background: var(--codex-surface);
-  border: 1px solid var(--codex-border);
+  background: var(--color-sun-yellow);
+  border: 1px solid var(--stroke-main);
+  box-shadow: var(--shadow-hard-sm);
   border-radius: 8px;
   padding: 8px 12px;
   margin: 4px 6px 4px 0;
   min-height: 34px;
   cursor: pointer;
 }
-html body button:hover:not(:disabled) { background: var(--codex-hover); }
-html body button:disabled { opacity: .5; cursor: default; }
+html body .genui-view button:hover:not(:disabled) { background: #ffc665; }
+html body .genui-view button:disabled { opacity: .5; cursor: default; }
 html body :is(button,input,select,textarea):focus-visible {
   outline: 2px solid var(--codex-focus);
   outline-offset: 3px;
@@ -110,7 +123,18 @@ html body .genui-view .genui-badge {
   font-size: 11px;
 }
 .genui-view > section > .genui-columns + div { margin-top: 12px; }
-body > button { margin-left: 24px; }
+body > button {
+  margin: 8px 16px;
+  min-height: 44px;
+  padding: 10px 14px;
+  font: 500 12px/1.4 var(--font-body);
+  color: var(--text-main);
+  background: var(--bg-card);
+  border: 1px solid var(--stroke-subtle);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+body > button:hover:not(:disabled) { background: var(--bg-canvas-subtle); }
 body > :is(p[role="status"],#connection) { margin: 12px 24px; color: var(--codex-muted); font-size: 12px; }
 .genui-view [role="status"]:empty { display: none; }
 .genui-view [hidden] { display: none !important; }
@@ -132,24 +156,26 @@ html body .genui-view form > label > select { padding-inline: 8px; }
   body > button { margin-left: 16px; }
   body > :is(p[role="status"],#connection) { margin-inline: 16px; }
 }
-@media(pointer: coarse) { html body button { min-height: 44px; } }
+@media(pointer: coarse) { html body .genui-view button { min-height: 44px; } }
 @media(forced-colors: active) {
   .genui-columns > section > section { border-color: CanvasText; }
   html body :is(button,input,select,textarea):focus-visible { outline-color: Highlight; }
 }
 `;
 
-const marker = '<style data-genui-theme="codexTheme">';
+const marker = '<style data-genui-theme="embodyTheme">';
 
 /** Styles immutable app HTML before GenUI computes resource integrity. No runtime hooks or permissions. */
 function apply<T extends { readonly text: string }>(resource: T): T {
   if (resource.text.includes(marker)) return resource;
-  if (!/<\/head\s*>/i.test(resource.text)) throw new Error('codexTheme requires a complete HTML resource with a head element.');
+  if (!/<\/head\s*>/i.test(resource.text)) throw new Error('embodyTheme requires a complete HTML resource with a head element.');
   return { ...resource, text: resource.text.replace(/<\/head\s*>/i, () => `${marker}${css}</style></head>`) };
 }
 
-/** Codex-inspired styling; independent of OpenAI product internals and external assets. */
-export const codexTheme = Object.freeze({
-  id: 'codexTheme', name: 'Codex', version: '0.1.0', css, apply,
+/** Embody styling, bundled locally with no network requests. */
+export const embodyTheme = Object.freeze({
+  id: 'embodyTheme', name: 'Embody', version: '0.2.0', css, apply,
 });
-export default codexTheme;
+/** Compatibility alias for existing consumers. */
+export const codexTheme = embodyTheme;
+export default embodyTheme;
