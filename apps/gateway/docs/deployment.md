@@ -1,5 +1,123 @@
 # Deployed demo
 
+## One service per app (2026-12-06)
+
+**Live since 2026-12-06 16:53 UTC.** Gateway `embody-demo-00007-dut` serves 100% (no bundled apps);
+Kanban v3 `e-app-kanban0001-rel-f37fa053241c`, CRM v3 `e-app-crm00001-rel-022edd097090` (image
+releases, live in Admin's Versions), Admin `embody-admin-00002-9bb`. **Rollback target:
+`embody-demo-00004-4rm`** (bundled Kanban/CRM, secret version 3). Backup taken first:
+`~/embody-backups/embody-demo-20261206T163938Z.dump` (kanban, crm, platform). Images, all in
+`europe-north1-docker.pkg.dev/embody-cloud/embody`: `embody-gateway@sha256:6cf3e2fbfc5e…`,
+`kanban@sha256:22bb3da649ee…`, `crm@sha256:126ab48c9ccf…`, `admin@sha256:999a93b8d31a…`.
+
+Live checks after the switch: owner 95 tools, agent 26 (before: 88/26; the 7 new owner tools are
+Kanban v2's `delete_board`, `set_default_board` and `workspace_setting_*`, shipped with this
+release by decision); the existing board and the 7 CRM accounts are visible; the four GenUI
+resources match the local build byte for byte (CRM's two unchanged from before; Kanban's changed
+with Kanban v2: `c84cf75b…`, was `0f1bd41e…`); a won deal in `ws_cutover01` through the live gateway
+created its onboarding handoff; every service is min 0. `ws_cutover01` (smoke workspace, its own
+data, tokens expiring 2026-12-08) is kept for the next release's no-traffic smoke.
+
+### Layout
+
+All in GCP project `embody-cloud`, `europe-north1`, every service min 0:
+
+| Service | Image (`europe-north1-docker.pkg.dev/embody-cloud/embody/…`) | Runs as | Who may invoke | Holds |
+| --- | --- | --- | --- | --- |
+| `embody-demo` (gateway; 1 vCPU, 512 MiB, concurrency 20, max 1) | `embody-gateway` | `embody-demo-run` | public (MCP clients; it authenticates every request) | gateway key, platform runtime URL (`embody-demo-runtime`) |
+| `e-app-kanban0001-<release>` | `kanban` | `embody-app-runtime` | `embody-demo-run`, `embody-deployer` | Kanban's own key, `embody_kanban` runtime URL (`embody-app_kanban0001-*`) |
+| `e-app-crm00001-<release>` | `crm` | `embody-app-runtime` | `embody-demo-run`, `embody-deployer` | CRM's own key, `embody_crm` runtime URL (`embody-app_crm00001-*`) |
+| `embody-admin` | `admin` | `embody-deployer` | `embody-demo-run` | Admin's own key, the gateway key (Publish derives app keys), `embody_admin` and platform runtime URLs (`control-admin-runtime`) |
+
+- The four images come from one build (`apps/gateway/Dockerfile`, `--target gateway|kanban|crm|admin`;
+  `scripts/release-images.mjs`), framework embody `d0f2454` (pinned in `prepare-release.mjs`).
+- The gateway runs no app. It reaches an app only when its **HTTPS** endpoint is in the workspace
+  catalog (`remoteApps: 'https'`), with its Google ID token (Cloud Run IAM) and a 60-second token signed
+  with that app's own key. Its catalog store refuses private (loopback) endpoints.
+- Kanban and CRM are **image releases** in Admin (Versions, rollback; see
+  `docs/publish-and-clouds.md`, "Image releases"), with their old catalog ids `app_kanban0001`,
+  `app_crm00001`, so tokens and grants are unchanged. Each release is its own service
+  (`e-<app id>-<release id>`, min 0, max 2, 1 vCPU / 512 MiB, billed only during requests).
+- Each app runs its outbox during its own requests (no idle worker): CRM's won deal creates the
+  onboarding handoff before the call returns.
+- Admin's web page is **not** served from the cloud. It stays the local page
+  (`pnpm --filter @embody-apps/admin web` with `ADMIN_GATEWAY_URL` = the gateway, `ADMIN_WORKSPACE`,
+  `ADMIN_TOKEN` = `ADMIN_CONSOLE_TOKEN`), whose dev server adds the token server-side. Why: serving it
+  publicly needs a sign-in the workspace gateway doesn't have yet (OIDC is a framework ask); putting a
+  token in a public page, or a static page with a token prompt, would be less safe than today.
+- No data moved: Kanban and CRM use the same schemas and runtime roles; Admin got a new
+  `embody_admin` schema (owner `embody_admin_owner`, runtime `embody_admin_runtime`).
+
+### Cutover (no downtime)
+
+From the repository root, Node 24, `GATEWAY_ENV_FILE` = the hosted env file (it lives in the
+`embody-apps-hosted` checkout), `ROOT_ENV_FILE` = that checkout's root `.env`:
+
+1. **Back up**: `pg_dump -Fc -n embody_kanban -n embody_crm -n embody_platform` to `~/embody-backups/`.
+2. **Admin's data and operator**: `configure-hosted.mjs admin-database`, then `admin-credential`
+   (`ADMIN_CONSOLE_TOKEN`: a person with operator on Admin, Kanban and CRM; the demo owner and agent
+   get nothing new, so their tool lists don't change).
+3. **Images**: `release-images.mjs europe-north1-docker.pkg.dev/embody-cloud/embody`.
+4. **Admin**: `deploy-apps.mjs admin`: the `embody-admin` service, only the gateway may invoke it,
+   then its catalog entry (`app_admin0001`, the manifest the service serves). The serving gateway
+   (bundled revision) already reaches catalogued HTTPS apps.
+5. **Kanban and CRM, staged**: `deploy-apps.mjs stage kanban` and `stage crm`: their database URLs
+   go into `embody-app_<id>-database-url`; through Admin, the GCP target is saved and checked, and
+   each image release starts with `activate: false`. The services answer `/health`; the catalog
+   still points at the bundled hosts. Check each directly: `/health` with an ID token, and a
+   gateway-signed call (step 6 does both through a gateway).
+6. **Gateway, no traffic**: `configure-hosted.mjs smoke-workspace <kanban URL> <crm URL>` makes
+   `ws_cutover01`, whose catalog points at the staged services, and smoke tokens in
+   `<env file>.cutover`. Then `deploy.mjs <gateway image> --no-traffic --tag=split` and
+   `GATEWAY_ENV_FILE=<env file>.cutover smoke.mjs https://split---embody-demo-vtnbajr3sq-lz.a.run.app/w/ws_cutover01 --won-deal`
+   and `verify-brand.mjs` against the same URL. (`ws_demo0001` can't be smoked there yet: its
+   catalog still points at loopback hosts, which only the bundled revision has.)
+7. **Rollback test** (no traffic): tag the serving revision (`--update-tags=old=<revision>`), smoke
+   `https://old---…/w/ws_demo0001` (read-only), then `--remove-tags=old` before step 8 (see Risks).
+   (The bundled revision resolves catalogued HTTPS apps only in its own workspace, `ws_demo0001`, so
+   it can't be smoked on `ws_cutover01`; the gateway-only one resolves them in the caller's workspace.)
+8. **Ask, then switch** (seconds apart): `deploy-apps.mjs activate kanban`, `activate crm`, then
+   `gcloud run services update-traffic embody-demo --region=europe-north1 --to-revisions=<new>=100 --project=embody-cloud`.
+9. **Verify**: `smoke.mjs https://embody-demo-vtnbajr3sq-lz.a.run.app/w/ws_demo0001`,
+   `verify-brand.mjs`, the won-deal check (step 6's command against the live URL and `ws_cutover01`),
+   and `gcloud run services list --project=embody-cloud`.
+
+### Rollback
+
+- **Gateway**: `gcloud run services update-traffic embody-demo --region=europe-north1 --to-revisions=<previous>=100 --project=embody-cloud`.
+  The bundled revision works with the catalog pointing at the HTTPS services, and when it boots it
+  re-registers its bundled Kanban and CRM (its own copies, same data). To go forward again: shift
+  traffic back, then `deploy-apps.mjs activate kanban` and `activate crm` (they switch the catalog
+  back to the live image releases).
+- **Kanban or CRM**: Admin → the app → Versions → Roll back (or `publish.rollbackTo`). The kept
+  release's service starts again (cold start) and the catalog switches; data is not touched.
+- **Admin**: `gcloud run services update-traffic embody-admin --region=europe-north1 --to-revisions=<previous>=100 --project=embody-cloud`
+  (`deploy-apps.mjs admin` prints it).
+
+### Costs and risks
+
+- **Cold starts**: each app scales to zero on its own. The first call after idle wakes the gateway
+  and then that app: up to two cold starts in a row (each a few seconds; the bundled gateway at
+  0.08 vCPU took about a minute). Every service has 1 vCPU with startup boost, billed only while it
+  serves requests; no service has a minimum instance. Measured: Admin through the old gateway, both
+  cold, 50 s; warm calls 0.2–0.5 s.
+- **Why the gateway went from 0.08 to 1 vCPU**: below 1 vCPU Cloud Run allows one request per
+  instance, so an MCP client's parallel requests start a second instance, and MCP sessions live in
+  instance memory: the client then gets "Session not found". One instance with concurrency 20
+  keeps the session. Free tier covers 180,000 vCPU-seconds a month; the demo uses a small part.
+- **Per-call hop**: gateway → app is an HTTPS call with an ID token (cached 45 minutes), instead of
+  loopback.
+- **Kept releases** cost nothing while stopped (min 0). Secret Manager: a few secrets per app.
+- **Do not open the old bundled revision while the new one serves** (a tag URL, or traffic): its
+  boot re-registers the bundled Kanban and CRM in `ws_demo0001`, and the gateway-only revision then
+  can't reach them (it calls HTTPS only) until `deploy-apps.mjs activate …` is run again.
+- Admin holds the gateway's signing key (Publish derives every app's key from it). It runs as the
+  deployer, is invocable only by the gateway, and its config secret is not named `embody-*`.
+- **Found, not fixed**: `embody-app-runtime` may read every `embody-*` secret (infra/gcp), and that
+  includes `embody-db-admin` (the database admin URL). Published apps' code can't read it today (the
+  spec runtime and Kanban/CRM don't), but the condition should be narrowed to `embody-app_*`.
+
+
 ## Hosted profile, 2026-12-04 (live)
 
 - Gateway: https://embody-demo-vtnbajr3sq-lz.a.run.app/w/ws_demo0001 (MCP: append `/mcp`).
@@ -10,7 +128,8 @@
 - Rollback target: `embody-demo-styled-20261029` (see the rollback section below).
 - Supabase: new `embody_platform` schema (owner `embody_platform_owner`, runtime
   `embody_platform_runtime` with table DML only); workspace `ws_demo0001`; credentials
-  `demo-owner`, `codex-demo`, `admin-console`, expiring 2027-01-03.
+  `demo-owner`, `codex-demo`, `admin-console`, expiring 2027-01-03. (`admin-console` served the
+  old console's REST routes, since removed; it is no longer issued and should be revoked.)
 - Org rename moved 48 Kanban and 40 CRM entities plus 148 outbox rows from `demo`.
   Backup taken first: `~/embody-backups/embody-demo-20261203T113920Z.dump` (restore-tested).
 - Live checks passed: owner 88 tools, agent 26 tools, GenUI resources byte-identical to the
@@ -160,7 +279,7 @@ ignored `apps/gateway/.env` (mode 0600). No step prints a secret, and each can b
    the three platform tables. App runtime roles get no access to it, and it gets none to theirs.
 3. **Credentials:** `node apps/gateway/scripts/configure-hosted.mjs credentials` creates
    `ws_demo0001` and issues `DEMO_OWNER_TOKEN` (call + operate), `DEMO_AGENT_TOKEN`
-   (call, same restricted scopes as before) and `DEMO_CONSOLE_TOKEN` (operate only), 30 days.
+   (call, same restricted scopes as before), 30 days.
    It removes `GATEWAY_CREDENTIALS_JSON` and `DEMO_ORG_ID` from the local file.
 4. **Org id:** `node apps/gateway/scripts/configure-hosted.mjs rename-org` moves every
    `org_id = 'demo'` row in both app schemas to `ws_demo0001`, one transaction per schema,

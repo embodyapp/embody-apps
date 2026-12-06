@@ -3,19 +3,20 @@ import { STORAGE_MIGRATIONS } from '@embody/storage';
 
 const ident = (value: string) => '"' + value.replaceAll('"', '""') + '"';
 const literal = (value: string) => "'" + value.replaceAll("'", "''") + "'";
-export async function provisionDatabase(admin: PoolConfig, passwords: Record<'kanban' | 'crm', string>) {
+/** Admin-run, idempotent: each named app's schema, NOLOGIN owner, LOGIN runtime role (DML only) and storage migrations. */
+export async function provisionDatabase(admin: PoolConfig, passwords: Partial<Record<'kanban' | 'crm' | 'admin', string>>) {
   const pool = new Pool({ ...admin, max: 1 });
   try {
     const client = await pool.connect();
     try {
-      for (const name of ['kanban', 'crm'] as const) {
+      for (const name of (['kanban', 'crm', 'admin'] as const).filter(n => passwords[n])) {
         const schema = `embody_${name}`;
         const owner = `${schema}_owner`;
         const runtime = `${schema}_runtime`;
         await client.query('BEGIN');
         try {
           const { rows: [administrator] } = await client.query('SELECT current_user AS name');
-          for (const [role, attributes] of [[owner, 'NOLOGIN'], [runtime, `LOGIN PASSWORD ${literal(passwords[name])}`]]) {
+          for (const [role, attributes] of [[owner, 'NOLOGIN'], [runtime, `LOGIN PASSWORD ${literal(passwords[name]!)}`]]) {
             const found = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [role]);
             if (!found.rowCount) await client.query(`CREATE ROLE ${ident(role)} ${attributes} NOSUPERUSER NOBYPASSRLS NOINHERIT`);
           }

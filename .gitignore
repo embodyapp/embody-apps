@@ -16,3 +16,9 @@ coverage/
 *.sqlite-shm
 *.sqlite-wal
 .pnpm-store/
+
+# Terraform / OpenTofu working files and state (state can hold secrets)
+infra/**/.terraform/
+infra/**/*.tfstate
+infra/**/*.tfstate.*
+infra/**/.terraform.lock.hcl.bak

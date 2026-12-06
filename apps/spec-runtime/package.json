@@ -1,0 +1,63 @@
+{
+  "name": "@embody-apps/spec-runtime",
+  "private": true,
+  "version": "0.1.0",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": "^22.0.0 || ^24.0.0"
+  },
+  "scripts": {
+    "build": "pnpm --filter @embody-apps/codex-theme build && tsc -p tsconfig.build.json && node scripts/build-view.mjs",
+    "typecheck": "pnpm --filter @embody-apps/codex-theme build && tsc -p tsconfig.json --noEmit",
+    "test": "pnpm build && vitest run",
+    "start": "node --env-file-if-exists=.env dist/src/server.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/src/app.d.ts",
+      "import": "./dist/src/app.js"
+    },
+    "./spec": {
+      "types": "./dist/src/spec.d.ts",
+      "import": "./dist/src/spec.js"
+    },
+    "./templates": {
+      "types": "./dist/src/templates.d.ts",
+      "import": "./dist/src/templates.js"
+    },
+    "./serve": {
+      "types": "./dist/src/serve.d.ts",
+      "import": "./dist/src/serve.js"
+    },
+    "./postgres": {
+      "types": "./dist/src/postgres.d.ts",
+      "import": "./dist/src/postgres.js"
+    },
+    "./view": {
+      "types": "./dist/src/view.d.ts",
+      "import": "./dist/src/view.js"
+    }
+  },
+  "dependencies": {
+    "@embody-apps/codex-theme": "workspace:*",
+    "@embody/auth": "0.1.0",
+    "@embody/core": "^0.1.0",
+    "@embody/storage": "0.1.0",
+    "@embody/genui": "0.0.0",
+    "@embody/host": "^0.1.0",
+    "@embody/mcp": "0.1.0",
+    "@modelcontextprotocol/ext-apps": "1.7.5",
+    "pg": "^8.23.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@embody/testing": "^0.1.0",
+    "@types/node": "^22.20.1",
+    "@types/pg": "^8.23.1",
+    "@embody/gateway": "0.1.0",
+    "esbuild": "0.28.2",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.18"
+  }
+}

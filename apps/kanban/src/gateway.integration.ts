@@ -65,6 +65,14 @@ it('serves both apps, attributed writes and GenUI resources over one authenticat
     await invoke('kanban__tracker_move_card', { id: card.id, listId: workspace.lists[1].id, beforeId: null, expectedRevision: before.card.revision, expectedListRevision: workspace.lists[1].revision });
     const after = await invoke('kanban__tracker_get_card', { id: card.id }) as { card: { listId: string; completed: boolean } };
     expect(after.card).toMatchObject({ listId: workspace.lists[1].id, completed: false });
+    // MCP callers act as delegated agents, so the owner-only destructive action is refused.
+    expect(tools.map(tool => tool.name)).toEqual(expect.arrayContaining(['kanban__tracker_delete_board', 'kanban__tracker_set_default_board']));
+    const board = (await invoke('kanban__tracker_get_workspace', { projectId: project.id }) as { board: { revision: number } }).board;
+    const refused = await client.callTool({ name: 'kanban__tracker_delete_board', arguments: { id: project.id, expectedRevision: board.revision } });
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused.content)).toContain('human owner');
+    expect(await invoke('kanban__tracker_set_default_board', { projectId: project.id })).toEqual({ defaultBoardId: project.id });
+    expect(await invoke('kanban__tracker_get_workspace', {})).toMatchObject({ board: { id: project.id }, defaultBoardId: project.id });
     const created = await client.callTool({ name: 'crm__relationships_account_create', arguments: { data: { name: 'Disposable gateway test' } } });
     const account = JSON.parse((created.content as { type: string; text: string }[])[0].text) as { id: string };
     const activity = await client.callTool({ name: 'crm__relationships_activity_create', arguments: { data: { accountId: account.id, kind: 'note', body: 'Attribution check', authorId: 'forged' } } });

@@ -2,17 +2,20 @@ import { readFileSync } from 'node:fs';
 import { Pool, type PoolConfig } from 'pg';
 import { PostgresStorage, STORAGE_MIGRATIONS, type StorageConnection, type StorageTransaction } from '@embody/storage';
 
-export function databaseConfig(connectionString: string, schema: string, caFile?: string): PoolConfig {
-  if (!/^embody_(kanban|crm)$/.test(schema)) throw new Error('Invalid demo schema');
+/** Code apps' schemas (one per app, each with its own NOLOGIN owner and LOGIN runtime role). */
+export const APP_SCHEMAS = ['embody_kanban', 'embody_crm', 'embody_admin'] as const;
+/** `caFile` is a PEM file path; `caText` (PEM, e.g. from a secret) wins when both are given. */
+export function databaseConfig(connectionString: string, schema: string, caFile?: string, caText?: string): PoolConfig {
+  if (!(APP_SCHEMAS as readonly string[]).includes(schema)) throw new Error('Invalid demo schema');
   const url = new URL(connectionString);
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
   for (const key of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert', 'options']) url.searchParams.delete(key);
   return { connectionString: url.toString(), max: 1, connectionTimeoutMillis: 15_000, idleTimeoutMillis: 10_000,
     options: `-c search_path=${schema},pg_catalog -c default_transaction_isolation=serializable`,
-    ssl: local ? false : { rejectUnauthorized: true, ...(caFile ? { ca: readFileSync(caFile, 'utf8') } : {}) } };
+    ssl: local ? false : { rejectUnauthorized: true, ...(caText ? { ca: caText } : caFile ? { ca: readFileSync(caFile, 'utf8') } : {}) } };
 }
-export async function openRuntimeStorage(connectionString: string, schema: string, caFile?: string): Promise<StorageConnection> {
-  const config = databaseConfig(connectionString, schema, caFile);
+export async function openRuntimeStorage(connectionString: string, schema: string, caFile?: string, caText?: string): Promise<StorageConnection> {
+  const config = databaseConfig(connectionString, schema, caFile, caText);
   const check = new Pool(config);
   try {
     const { rows: [role] } = await check.query(`SELECT current_schema() AS schema,

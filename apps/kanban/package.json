@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "pnpm build && embody dev dist/embody.config.js",
-    "dev:gateway": "pnpm --filter @embody-apps/crm build && pnpm --filter @embody-apps/builder build && pnpm build && node scripts/dev-gateway.mjs",
+    "dev:gateway": "pnpm --filter @embody-apps/crm build && pnpm build && node scripts/dev-gateway.mjs",
     "build": "pnpm --filter @embody-apps/codex-theme build && tsc -p tsconfig.build.json && node scripts/build-presentation.mjs",
     "typecheck": "pnpm --filter @embody-apps/codex-theme build && tsc -p tsconfig.json --noEmit",
     "test": "pnpm build && vitest run",

@@ -1,5 +1,5 @@
 import { definePlugin, HookVetoError, NotFoundError, z, type EntityRecord, type EntityStoreAccessor, type KernelContext } from "@embody/core";
-import { workspaceActions, workspaceEntities, workspaceHooks, afterCommentCreate, beforeBoardCreate, afterBoardUpdate, validateBoardUpdate, validateCardFields, beforeCardCreate, beforeCardUpdate, afterCardCreate, afterCardUpdate } from './workspace.js';
+import { workspaceActions, workspaceEntities, workspaceHooks, requireOwner, deletingBoard, afterCommentCreate, beforeBoardCreate, afterBoardUpdate, validateBoardUpdate, validateCardFields, beforeCardCreate, beforeCardUpdate, afterCardCreate, afterCardUpdate } from './workspace.js';
 import { boardFields, cardFields } from './workspace-schema.js';
 import { boardInputSchema, boardSchema, moveTaskInputSchema, taskStatusSchema } from './board-schema.js';
 
@@ -24,6 +24,7 @@ const stores = (ctx: KernelContext) => ctx.entities as unknown as {
   project: EntityStoreAccessor<z.output<typeof projectSchema>>;
   task: EntityStoreAccessor<Task>;
   comment: EntityStoreAccessor<Comment>;
+  list: EntityStoreAccessor<{ projectId: string }>;
 };
 const deny = (message: string): never => { throw new HookVetoError(message); };
 async function requireReference<T>(read: Promise<T>, kind: string): Promise<T> {
@@ -79,9 +80,6 @@ async function addComment(ctx: KernelContext, taskId: string, body: string) {
 const taskRecord = z.object({ id: z.uuid(), data: taskSchema });
 const taskCreate = z.object({ data: taskSchema });
 const taskUpdate = z.object({ current: taskRecord, patch: taskSchema.partial() });
-function requireOwner(ctx: KernelContext) {
-  if (ctx.principal.actorType !== "human" || !ctx.principal.roles.includes("owner")) deny("Deletion requires a human owner role.");
-}
 export default definePlugin({
   id: "tracker", version: "0.1.0",
   entities: {
@@ -152,7 +150,12 @@ export default definePlugin({
     },
     "tracker.comment.afterCreate": afterCommentCreate,
     "tracker.comment.beforeUpdate": () => deny("Comments are append-only."),
-    "tracker.comment.beforeDelete": () => deny("Comments are append-only."),
+    "tracker.comment.beforeDelete": async (payload, ctx) => {
+      // Only deleteBoard may remove discussion, and only for cards on the board it is deleting.
+      const { current } = z.object({ current: z.object({ data: commentSchema }) }).parse(payload);
+      const task = await stores(ctx).task.get(current.data.taskId).catch(() => null);
+      if (!task || !deletingBoard(ctx, task.data.projectId)) deny("Comments are append-only.");
+    },
     "tracker.task.afterCreate": async (payload, ctx) => {
       await afterCardCreate(payload, ctx);
       const { record } = z.object({ record: taskRecord }).parse(payload);
@@ -181,6 +184,7 @@ export default definePlugin({
     "tracker.task.beforeDelete": async (payload, ctx) => {
       requireOwner(ctx);
       const { current } = z.object({ current: taskRecord }).parse(payload);
+      if (deletingBoard(ctx, current.data.projectId)) return;
       const records = await projectTasks(ctx, current.data.projectId);
       if (records.some(r => r.data.parentTaskId === current.id || r.data.blockerIds.includes(current.id)) ||
           (await stores(ctx).comment.list({ filter: { taskId: current.id }, limit: 1 })).length) {
@@ -190,7 +194,8 @@ export default definePlugin({
     "tracker.project.beforeDelete": async (payload, ctx) => {
       requireOwner(ctx);
       const { current } = z.object({ current: z.object({ id: z.uuid() }) }).parse(payload);
-      if ((await stores(ctx).task.list({ filter: { projectId: current.id }, limit: 1 })).length) deny("Project cannot be deleted while it contains tasks.");
+      if ((await stores(ctx).task.list({ filter: { projectId: current.id }, limit: 1 })).length) deny("Project cannot be deleted while it contains tasks. Use deleteBoard to remove a board with its cards.");
+      if (!deletingBoard(ctx, current.id) && (await stores(ctx).list.list({ filter: { projectId: current.id }, limit: 1 })).length) deny("Use deleteBoard to remove a board together with its lists.");
     },
   },
 });

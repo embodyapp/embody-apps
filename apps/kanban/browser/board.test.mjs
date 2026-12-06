@@ -187,3 +187,33 @@ it('moves and resizes date ranges in Timeline and retains display preferences af
     expect(t.errors).toEqual([]);
   }catch(error){console.error(JSON.stringify({body:await frame.locator('body').innerText(),errors:t.errors}));throw error;}finally{await t.close();}
 });
+
+it('marks and changes the default board, and confirms before deleting a board',async()=>{
+  const t=await setup();const {frame,fixture,ready,errors}=t;
+  try {
+    const projectId=(await fixture.state()).workspace.board.id;
+    await frame.getByRole('button',{name:'Board menu',exact:true}).click();
+    await frame.getByRole('button',{name:'Make default board',exact:true}).click();
+    await expect.poll(async()=>(await fixture.state()).workspace.defaultBoardId).toBe(projectId);await ready();
+    await expect.poll(()=>frame.locator('.board-toolbar .default-badge').count()).toBe(1);
+    await frame.getByRole('button',{name:'Board menu',exact:true}).click();
+    await frame.getByRole('button',{name:'Stop opening this board first',exact:true}).click();
+    await expect.poll(async()=>(await fixture.state()).workspace.defaultBoardId).toBeNull();await ready();
+    await expect.poll(()=>frame.locator('.board-toolbar .default-badge').count()).toBe(0);
+
+    await frame.getByRole('button',{name:'Board menu',exact:true}).click();
+    await frame.getByRole('button',{name:'Delete board',exact:true}).click();
+    const confirm=frame.getByRole('dialog',{name:'Delete board?',exact:true});
+    await expect.poll(()=>confirm.textContent()).toContain('cannot be undone');
+    await confirm.getByLabel('Type the board name to confirm').fill('wrong name');
+    await confirm.getByRole('button',{name:'Delete board',exact:true}).click();
+    await expect.poll(()=>frame.locator('#connection').textContent()).toContain('Type the board name');
+    // The fixture acts as an agent, so the server refuses the destructive action and the board stays.
+    const name=(await fixture.state()).workspace.board.name;
+    await confirm.getByLabel('Type the board name to confirm').fill(name);
+    await confirm.getByRole('button',{name:'Delete board',exact:true}).click();
+    await expect.poll(()=>frame.locator('#connection').textContent()).toContain('human owner');
+    expect((await fixture.state()).workspace.board.id).toBe(projectId);
+    expect(errors).toEqual([]);
+  } finally { await t.close(); }
+});

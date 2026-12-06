@@ -11,7 +11,7 @@ import type { AppDefinition } from '@embody/host';
 
 const adminUrl = process.env.DEMO_TEST_DATABASE_URL;
 const ws = 'ws_demo0001';
-it.skipIf(!adminUrl)('hosted profile: platform store, org rename, MCP, GenUI, admin routes, denials, events and restart persistence', async () => {
+it.skipIf(!adminUrl)('hosted profile: platform store, org rename, MCP, GenUI, disable/revoke, denials, events and restart persistence', async () => {
   const url = new URL(adminUrl!);
   if (!['127.0.0.1','localhost'].includes(url.hostname)) throw new Error('Integration test requires a disposable loopback PostgreSQL database');
   const admin = { connectionString: adminUrl, ssl: false as const };
@@ -27,7 +27,8 @@ it.skipIf(!adminUrl)('hosted profile: platform store, org rename, MCP, GenUI, ad
     definitions.push(imported.default as AppDefinition);
   }
   const openApps = async () => Promise.all(definitions.map(async definition => ({ definition,
-    port: DEMO_PORTS[definition.appId as keyof typeof DEMO_PORTS],
+    // DEMO_TEST_PORT_OFFSET: run next to a local stack that holds the usual ports.
+    port: DEMO_PORTS[definition.appId as keyof typeof DEMO_PORTS] + Number(process.env.DEMO_TEST_PORT_OFFSET ?? 0),
     storage: await openRuntimeStorage(connection(definition.appId), `embody_${definition.appId}`) })));
 
   // Data written under the legacy org id before the switch must survive the rename.
@@ -50,7 +51,6 @@ it.skipIf(!adminUrl)('hosted profile: platform store, org rename, MCP, GenUI, ad
   const ownerScopes = ['kanban:*','crm:*','tracker:*','relationships:*','pipeline:*','workspace:*','sales:*','success:*'];
   const ownerToken = await issue('owner', ['app-caller','operator'], ownerScopes);
   const readerToken = await issue('reader', ['app-caller'], ['kanban:tracker.getBoard','tracker:getBoard']);
-  const consoleToken = await issue('console', ['operator'], ownerScopes);
   const owner = { orgId: ws, actorId:'owner', actorType:'human' as const, roles:[], scopes: ownerScopes };
 
   const start = async () => startDemo({ workspaceId: ws, store, signingKey: Buffer.alloc(32,7), port: 0, host: '127.0.0.1', apps: await openApps() });
@@ -62,12 +62,12 @@ it.skipIf(!adminUrl)('hosted profile: platform store, org rename, MCP, GenUI, ad
     await client.connect(new StreamableHTTPClientTransport(new URL(`${demo.workspaceUrl}/mcp`),{requestInit:{headers:{Authorization:`Bearer ${token}`}}}));
     return client;
   };
-  const adminCall = async (path: string, body?: unknown) => {
-    const response = await fetch(`${demo.workspaceUrl}/api/admin${path}`, { method: body ? 'POST' : 'GET',
-      headers: { Authorization: `Bearer ${consoleToken}`, ...(body ? { 'content-type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined });
-    return { status: response.status, body: await response.json() as any };
+  // Control-plane changes (what the admin app does) go straight to the platform store.
+  const setState = async (appId: string, state: 'idle' | 'disabled') => {
+    const app = (await store.snapshot(ws))!.apps.find(a => a.appId === appId)!;
+    return store.putApp({ workspaceId: ws, appId, registration: app.registration, activeRelease: app.activeRelease, state }, app.revision);
   };
+  const states = async () => (await store.snapshot(ws))!.apps.map(a => [a.registration.appId, a.state]).sort();
   try {
     expect((await fetch(`${demo.workspaceUrl}/api/catalog`)).status).toBe(401);
     expect([401, 404]).toContain((await fetch(`${demo.url}/mcp`,{method:'POST'})).status); // only workspace-prefixed routes work
@@ -103,18 +103,14 @@ it.skipIf(!adminUrl)('hosted profile: platform store, org rename, MCP, GenUI, ad
     await call('crm__pipeline_get_workspace');
     expect(await crmHost.kernel.execute('success.engagement.list',{}, {principal:owner})).toHaveLength(1);
 
-    // Admin routes: list, disable (calls refused), revoke, and the console credential cannot call tools.
-    const listed = await adminCall('/apps');
-    expect(listed.body.apps.map((a: any) => [a.name, a.state])).toEqual([['crm','ready'],['kanban','ready']]);
-    const crm = listed.body.apps.find((a: any) => a.name === 'crm');
-    expect((await adminCall(`/apps/${crm.appId}/state`, { state: 'disabled', expectedRevision: crm.revision })).body.state).toBe('disabled');
+    // Disabling refuses calls on the next request; revoking ends the credential at once.
+    expect(await states()).toEqual([['crm','ready'],['kanban','ready']]);
+    await setState(DEMO_APPS.crm, 'disabled');
     expect((await client.callTool({name:'crm__pipeline_get_workspace',arguments:{}})).isError).toBe(true);
-    const detail = await adminCall(`/apps/${DEMO_APPS.kanban}`);
-    const readerCredential = detail.body.credentials.find((c: any) => c.name === 'reader');
-    expect((await adminCall(`/credentials/${readerCredential.id}/revoke`, { expectedRevision: readerCredential.revision })).body.revoked).toBe(true);
+    const readerCredential = (await store.listCredentials(ws)).find(c => c.principal.actorId === 'reader')!;
+    const { workspaceId, id, hash, principal, grants, expiresAt } = readerCredential;
+    await store.putCredential({ workspaceId, id, hash, principal, grants, expiresAt, revoked: true }, readerCredential.revision);
     expect((await fetch(`${demo.workspaceUrl}/api/catalog`,{headers:{Authorization:`Bearer ${readerToken}`}})).status).toBe(401);
-    expect((await fetch(`${demo.workspaceUrl}/api/execute/kanban/tracker.getBoard`,{method:'POST',
-      headers:{Authorization:`Bearer ${consoleToken}`,'content-type':'application/json'},body:'{}'})).status).toBeGreaterThanOrEqual(400);
 
     // RLS / schema isolation is unchanged.
     const kernel = demo.hosts[0]!.kernel;
@@ -129,12 +125,10 @@ it.skipIf(!adminUrl)('hosted profile: platform store, org rename, MCP, GenUI, ad
     await Promise.all(clients.map(c=>c.close()));clients.length=0;
     await demo.stop();
     demo = await start();
-    const after = await adminCall('/apps');
-    expect(after.body.apps.map((a: any) => [a.name, a.state])).toEqual([['crm','disabled'],['kanban','ready']]);
+    expect(await states()).toEqual([['crm','disabled'],['kanban','ready']]);
     const fresh = await connect(ownerToken);
     expect((await fresh.callTool({name:'kanban__tracker_get_board',arguments:{}})).isError).toBeFalsy();
-    const current = after.body.apps.find((a: any) => a.name === 'crm');
-    await adminCall(`/apps/${current.appId}/state`, { state: 'enabled', expectedRevision: current.revision });
+    await setState(DEMO_APPS.crm, 'idle');
     expect(JSON.stringify(await fresh.callTool({name:'crm__pipeline_get_workspace',arguments:{}}))).toContain(lead.id);
   } finally { await Promise.all(clients.map(c=>c.close())); await demo.stop(); await store.close(); }
 });

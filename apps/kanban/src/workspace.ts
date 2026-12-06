@@ -1,5 +1,5 @@
-import { HookVetoError, z, type EntityRecord, type EntityStoreAccessor, type KernelContext, type HookHandler } from '@embody/core';
-import { activitySchema, preferenceSchema, preferenceSettingsSchema, boardFields, cardFields, cardPatchSchema, listSchema, workspaceSchema, workspaceTaskSchema, workspaceBoardSchema } from './workspace-schema.js';
+import { HookVetoError, NotFoundError, z, type EntityRecord, type EntityStoreAccessor, type KernelContext, type HookHandler } from '@embody/core';
+import { activitySchema, preferenceSchema, preferenceSettingsSchema, workspaceSettingSchema, boardFields, cardFields, cardPatchSchema, listSchema, workspaceSchema, workspaceTaskSchema, workspaceBoardSchema } from './workspace-schema.js';
 
 type Card = Omit<z.output<typeof workspaceTaskSchema>, 'id'>;
 type Board = z.output<typeof workspaceBoardSchema>;
@@ -9,9 +9,35 @@ const records = (ctx: KernelContext) => ctx.entities as unknown as {
   preference: EntityStoreAccessor<z.output<typeof preferenceSchema>>;
   list: EntityStoreAccessor<List>; activity: EntityStoreAccessor<z.output<typeof activitySchema>>;
   comment: EntityStoreAccessor<{ taskId: string; body: string; authorId: string; authorType: string; sequence: number }>;
+  workspaceSetting: EntityStoreAccessor<z.output<typeof workspaceSettingSchema>>;
 };
 const internalMetadata = new WeakSet<KernelContext>();
+// Request contexts currently running deleteBoard, mapped to the board being deleted. Delete hooks
+// that otherwise protect append-only history allow removal only for records of that board.
+const boardDeletions = new WeakMap<KernelContext, string>();
+export const deletingBoard = (ctx: KernelContext, projectId: unknown) => typeof projectId === 'string' && boardDeletions.get(ctx) === projectId;
 const veto = (message: string): never => { throw new HookVetoError(message); };
+export function requireOwner(ctx: KernelContext) {
+  if (ctx.principal.actorType !== 'human' || !ctx.principal.roles.includes('owner')) veto('Deletion requires a human owner role.');
+}
+async function workspaceSetting(ctx: KernelContext) { return (await records(ctx).workspaceSetting.list({ limit: 1 }))[0]; }
+async function findBoard(ctx: KernelContext, id: string) {
+  try { return await records(ctx).project.get(id); } catch (error) { if (error instanceof NotFoundError) return undefined; throw error; }
+}
+async function validateDefaultBoard(ctx: KernelContext, id: string | null) {
+  if (!id) return;
+  const board = await findBoard(ctx, id);
+  if (!board) veto('The default board was not found in this workspace.');
+  if (boardFields.parse(board!.data).archived) veto('Reopen this board before making it the default.');
+}
+// Deletes every matching record; each delete still runs that entity's hooks.
+async function drain<T>(store: EntityStoreAccessor<T>, filter: Record<string, unknown>) {
+  for (;;) {
+    const page = await store.list({ filter: filter as Partial<T>, limit: 100 });
+    for (const row of page) await store.delete(row.id);
+    if (page.length < 100) return;
+  }
+}
 const cardData = (record: EntityRecord<Card>) => workspaceTaskSchema.parse({ id: record.id, ...record.data });
 const boardData = (record: EntityRecord<Omit<Board, 'id'>>) => workspaceBoardSchema.parse({ id: record.id, ...record.data });
 export async function allRecords<T>(store: EntityStoreAccessor<T>, filter: Record<string, unknown>, max = 1000): Promise<EntityRecord<T>[]> {
@@ -56,11 +82,13 @@ const moveListInput = idInput.extend({ beforeId: z.uuid().nullable() }).strict()
 const bulkListInput = idInput.extend({ operation: z.enum(['archiveCards', 'sortTitle', 'sortDue', 'copy', 'moveCards']), destinationListId: z.uuid().optional() }).strict();
 const updateBoardInput = z.object({ id: z.uuid(), expectedRevision: z.number().int().nonnegative(), patch: z.object({ name: z.string().trim().min(1).max(200), description: z.string().max(10000), ...boardFields.omit({ revision: true }).shape }).partial().strict() }).strict();
 const resultId = z.object({ id: z.uuid() });
+const defaultBoardOutput = z.object({ defaultBoardId: z.uuid().nullable() });
 
 export const workspaceEntities = {
   preference: { description: 'Non-sensitive per-actor display preferences. Writes are restricted to the owning actor; these are not private inbox records.', schema: preferenceSchema, indexes: ['projectId','actorId'] },
   list: { description: 'An ordered board column. List membership, completion and archive state are independent.', schema: listSchema, indexes: ['projectId', 'position'] },
   activity: { description: 'Append-only caller-attributed card activity; sequence and attribution are server owned.', schema: activitySchema, indexes: ['projectId', 'taskId', 'sequence', 'occurredAt'], defaultSort: { field: 'sequence' as const, direction: 'asc' as const } },
+  workspaceSetting: { description: 'Workspace-wide Kanban settings, one record per organization: the board that opens first. Change it with setDefaultBoard.', schema: workspaceSettingSchema },
 };
 export const workspaceActions = {
   getWorkspace: {
@@ -69,12 +97,15 @@ export const workspaceActions = {
     input: getWorkspaceInput, output: workspaceSchema,
     handler: async ({ projectId }: z.output<typeof getWorkspaceInput>, ctx: KernelContext) => {
       const projects = await records(ctx).project.list({ limit: 100 });
-      const board = projectId ? await records(ctx).project.get(projectId) : projects.find(p => !boardFields.parse(p.data).archived) ?? projects[0];
+      const defaultBoardId = (await workspaceSetting(ctx))?.data.defaultBoardId ?? null;
+      const preferred = !projectId && defaultBoardId ? await findBoard(ctx, defaultBoardId) : undefined;
+      const board = projectId ? await records(ctx).project.get(projectId)
+        : (preferred && !boardFields.parse(preferred.data).archived ? preferred : undefined) ?? projects.find(p => !boardFields.parse(p.data).archived) ?? projects[0];
       const boardLists = board ? await lists(ctx, board.id) : [];
       const boardCards = board ? await cards(ctx, board.id) : [];
       return { boards: projects.map(boardData), boardsTruncated: (await records(ctx).project.list({ offset: 100, limit: 1 })).length > 0,
         board: board ? boardData(board) : null, lists: boardLists.map(l => ({ id: l.id, ...l.data })), cards: boardCards.map(cardData),
-        needsPreparation: !!board && (!boardLists.length || boardCards.some(t => !t.data.listId)), actorId: ctx.principal.actorId, preferences: board ? (await records(ctx).preference.list({ filter: { projectId: board.id, actorId: ctx.principal.actorId }, limit: 1 }))[0]?.data.settings ?? null : null };
+        needsPreparation: !!board && (!boardLists.length || boardCards.some(t => !t.data.listId)), actorId: ctx.principal.actorId, defaultBoardId, preferences: board ? (await records(ctx).preference.list({ filter: { projectId: board.id, actorId: ctx.principal.actorId }, limit: 1 }))[0]?.data.settings ?? null : null };
     },
   },
   savePreferences: {
@@ -139,6 +170,37 @@ export const workspaceActions = {
       const rules = original.rules.filter(r => listMap.has(r.listId)).map(r => ({ ...r, listId: listMap.get(r.listId)! }));
       if (rules.length) await records(ctx).project.update(board.id,{rules});
       return { id: board.id };
+    },
+  },
+  setDefaultBoard: {
+    description: 'Choose the board that opens first for everyone in this workspace when no board is requested, or clear the choice with null. Archived boards cannot be the default.',
+    idempotent: true,
+    input: z.object({ projectId: z.uuid().nullable() }).strict(), output: defaultBoardOutput,
+    handler: async ({ projectId }: { projectId: string | null }, ctx: KernelContext) => {
+      const existing = await workspaceSetting(ctx);
+      if (existing) await records(ctx).workspaceSetting.update(existing.id, { defaultBoardId: projectId });
+      else await records(ctx).workspaceSetting.create({ defaultBoardId: projectId });
+      return { defaultBoardId: projectId };
+    },
+  },
+  deleteBoard: {
+    effect: 'destructive' as const,
+    description: 'Permanently delete a board with all of its lists, cards, comments, activity and display preferences in one transaction, using its last-read revision. Requires a human owner; agents are refused. Clears the workspace default if it pointed here. Archive the board instead to keep its history.',
+    input: idInput.strict(), output: resultId.extend(defaultBoardOutput.shape),
+    handler: async ({ id, expectedRevision }: z.output<typeof idInput>, ctx: KernelContext) => {
+      requireOwner(ctx);
+      const board = await records(ctx).project.get(id); expected(boardFields.parse(board.data).revision, expectedRevision);
+      boardDeletions.set(ctx, id);
+      try {
+        const tasks = await allRecords(records(ctx).task, { projectId: id });
+        for (const task of tasks) { await drain(records(ctx).comment, { taskId: task.id }); await drain(records(ctx).activity, { taskId: task.id }); }
+        await drain(records(ctx).activity, { projectId: id });
+        for (const task of tasks) await records(ctx).task.delete(task.id);
+        await drain(records(ctx).list, { projectId: id });
+        await drain(records(ctx).preference, { projectId: id });
+        await records(ctx).project.delete(id);
+      } finally { boardDeletions.delete(ctx); }
+      return { id, defaultBoardId: (await workspaceSetting(ctx))?.data.defaultBoardId ?? null };
     },
   },
   updateBoard: {
@@ -319,7 +381,7 @@ export const workspaceHooks: Record<string, HookHandler> = {
     const { current, patch } = cardUpdate.parse(payload);
     if (current.data.actorId !== ctx.principal.actorId || ('actorId' in patch && patch.actorId !== current.data.actorId) || ('projectId' in patch && patch.projectId !== current.data.projectId)) veto('Only the owning actor may edit these preferences.');
   },
-  'tracker.preference.beforeDelete': (payload, ctx) => { const { current } = z.object({ current: z.object({ data: preferenceSchema }) }).parse(payload); if (current.data.actorId !== ctx.principal.actorId) veto('Only the owning actor may delete these preferences.'); },
+  'tracker.preference.beforeDelete': (payload, ctx) => { const { current } = z.object({ current: z.object({ data: preferenceSchema }) }).parse(payload); if (current.data.actorId !== ctx.principal.actorId && !deletingBoard(ctx, current.data.projectId)) veto('Only the owning actor may delete these preferences.'); },
   'tracker.list.beforeCreate': async (payload, ctx) => {
     const { data } = cardPayload.parse(payload); const list = listSchema.parse(data); await boardOpen(ctx, list.projectId);
     if ((await lists(ctx, list.projectId)).length >= 100) veto('A board supports at most 100 lists.');
@@ -341,15 +403,39 @@ export const workspaceHooks: Record<string, HookHandler> = {
     finally { internalMetadata.delete(ctx); }
     Object.assign((payload as { updated: { data: object } }).updated.data, { revision });
   },
-  'tracker.list.beforeDelete': () => veto('Archive lists instead of deleting them.'),
+  'tracker.list.beforeDelete': (payload, ctx) => { const { current } = z.object({ current: z.object({ data: listSchema }) }).parse(payload); if (!deletingBoard(ctx, current.data.projectId)) veto('Archive lists instead of deleting them.'); },
   'tracker.activity.beforeCreate': async (payload, ctx) => {
     const { data } = z.object({ data: activitySchema }).parse(payload); const task = await records(ctx).task.get(data.taskId);
     const previous = await records(ctx).activity.list({ filter: { taskId: data.taskId }, sort: { field: 'sequence', direction: 'desc' }, limit: 1 });
     Object.assign((payload as { data: object }).data, { authorId: ctx.principal.actorId, authorType: ctx.principal.actorType, sequence: (previous[0]?.data.sequence ?? 0) + 1, projectId: task.data.projectId, occurredAt: new Date().toISOString() });
   },
   'tracker.activity.beforeUpdate': () => veto('Activity is append-only.'),
-  'tracker.activity.beforeDelete': () => veto('Activity is append-only.'),
+  'tracker.activity.beforeDelete': async (payload, ctx) => {
+    const { current } = z.object({ current: z.object({ data: activitySchema }) }).parse(payload);
+    if (!boardDeletions.has(ctx)) veto('Activity is append-only.');
+    const projectId = current.data.projectId ?? (await findBoardOfTask(ctx, current.data.taskId));
+    if (!deletingBoard(ctx, projectId)) veto('Activity is append-only.');
+  },
+  'tracker.workspaceSetting.beforeCreate': async (payload, ctx) => {
+    const { data } = z.object({ data: workspaceSettingSchema }).parse(payload);
+    if (await workspaceSetting(ctx)) veto('Workspace settings already exist; update them instead.');
+    await validateDefaultBoard(ctx, data.defaultBoardId);
+  },
+  'tracker.workspaceSetting.beforeUpdate': async (payload, ctx) => {
+    const { current, patch } = cardUpdate.parse(payload);
+    await validateDefaultBoard(ctx, workspaceSettingSchema.parse({ ...current.data, ...patch }).defaultBoardId);
+  },
+  'tracker.workspaceSetting.beforeDelete': () => veto('Clear the default board with setDefaultBoard instead of deleting workspace settings.'),
+  // Every board deletion path (deleteBoard or the generated project.delete) clears a dangling default.
+  'tracker.project.afterDelete': async (payload, ctx) => {
+    const { deleted } = z.object({ deleted: z.object({ id: z.uuid() }) }).parse(payload);
+    const setting = await workspaceSetting(ctx);
+    if (setting?.data.defaultBoardId === deleted.id) await records(ctx).workspaceSetting.update(setting.id, { defaultBoardId: null });
+  },
 };
+async function findBoardOfTask(ctx: KernelContext, taskId: string) {
+  try { return (await records(ctx).task.get(taskId)).data.projectId; } catch (error) { if (error instanceof NotFoundError) return undefined; throw error; }
+}
 export async function validateCardFields(data: Card, ctx: KernelContext) {
   const extra = cardFields.parse(data);
   const board = await records(ctx).project.get(data.projectId);

@@ -7,9 +7,11 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import kanban from '../../kanban/dist/embody.config.js';
 import crm from '../../crm/dist/embody.config.js';
 
-const env = parseEnv(await readFile(new URL('../.env', import.meta.url), 'utf8'));
-const url = `https://embody-demo-vtnbajr3sq-lz.a.run.app/w/${env.DEMO_WORKSPACE_ID}`;
-if (env.EMBODY_GATEWAY_URL !== url || !env.DEMO_AGENT_TOKEN) throw new Error('Expected demo gateway configuration is missing');
+// Optional argument: another workspace URL of a gateway (e.g. a no-traffic revision's tagged URL),
+// with its agent token in GATEWAY_ENV_FILE.
+const env = parseEnv(await readFile(process.env.GATEWAY_ENV_FILE ?? new URL('../.env', import.meta.url), 'utf8'));
+const url = process.argv[2] ?? `https://embody-demo-vtnbajr3sq-lz.a.run.app/w/${env.DEMO_WORKSPACE_ID}`;
+if ((!process.argv[2] && env.EMBODY_GATEWAY_URL !== url) || !env.DEMO_AGENT_TOKEN) throw new Error('Expected demo gateway configuration is missing');
 const hash = value => createHash('sha256').update(value).digest('hex');
 const views = [
   ['ui://kanban/board@2.0.0', kanban.genui.views.board],

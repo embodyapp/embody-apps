@@ -14,7 +14,9 @@
     "test": "vitest run",
     "start": "node --env-file-if-exists=.env dist/src/index.js",
     "test:postgres": "vitest run --config vitest.postgres.config.ts",
-    "migrate": "node --env-file-if-exists=.env dist/src/migrate.js"
+    "migrate": "node --env-file-if-exists=.env dist/src/migrate.js",
+    "dev:local": "pnpm --filter @embody-apps/kanban --filter @embody-apps/crm --filter @embody-apps/spec-runtime --filter @embody-apps/admin build && pnpm build && node scripts/dev-local.mjs",
+    "test:scale": "vitest run --config vitest.scale.config.ts"
   },
   "dependencies": {
     "@embody/cli": "^0.1.0",
@@ -26,7 +28,11 @@
     "@embody-apps/kanban": "workspace:*",
     "@embody-apps/crm": "workspace:*",
     "pg": "^8.23.0",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@embody-apps/admin": "workspace:*",
+    "@embody-apps/spec-runtime": "workspace:*",
+    "@embody-apps/platform": "workspace:*",
+    "@embody/cloud-contracts": "0.1.0"
   },
   "devDependencies": {
     "@embody/testing": "^0.1.0",

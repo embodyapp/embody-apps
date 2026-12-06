@@ -47,9 +47,12 @@ export const preferenceSettingsSchema = z.object({
   completionFilter: z.string().max(30).default(''), dueFilter: z.string().max(30).default(''), exactMatch: z.boolean().default(false),
 });
 export const preferenceSchema = z.object({ projectId: z.uuid(), actorId: z.string(), settings: preferenceSettingsSchema });
+// One record per organization (workspace); enforced by hooks.
+export const workspaceSettingSchema = z.object({ defaultBoardId: withDefault(z.uuid().nullable(), null) });
 export const workspaceSchema = z.object({
   boards: z.array(workspaceBoardSchema), boardsTruncated: z.boolean(), board: workspaceBoardSchema.nullable(),
   lists: z.array(workspaceListSchema), cards: z.array(workspaceTaskSchema), needsPreparation: z.boolean(), actorId: z.string(), preferences: preferenceSettingsSchema.nullable(),
+  defaultBoardId: z.uuid().nullable().default(null),
 });
 export const cardPatchSchema = z.object({
   title: z.string().trim().min(1).max(1000), description: z.string().max(20000), definitionOfDone: z.string().trim().max(10000),
