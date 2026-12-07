@@ -257,6 +257,15 @@ dialog::backdrop{background:#2c223070;backdrop-filter:blur(2px)}
 .activity-pane h3{font-size:14px;flex:1;white-space:normal}
 .activity-pane>header button{font-size:11px;min-height:26px;padding:4px 6px}
 .activity-pane textarea{border-radius:8px;background:var(--bg-card-alt);margin-bottom:8px;font-size:12px}
+.side-labels{padding-bottom:18px;margin-bottom:18px;border-bottom:1px solid var(--border)}
+.side-labels>header{margin-bottom:10px}
+.side-labels>header button{font-size:11px;min-height:26px;padding:4px 6px}
+.side-chips{display:flex;flex-wrap:wrap;gap:6px}
+.side-chip{min-height:30px;padding:4px 10px;gap:7px;border:1px solid var(--border);border-radius:8px;background:var(--bg-card);color:var(--text-main);font-size:12px;font-weight:600}
+.side-chip:hover{background:var(--bg-card);border-color:var(--color-deep-purple)}
+.chip-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.side-chip-add{border:1px dashed #a084b6;background:transparent;color:var(--text-light);font-weight:500}
+.side-chip-add svg{width:14px;height:14px}
 .discussion{margin-top:24px}
 .discussion-item{display:flex;gap:10px;margin-bottom:20px}
 .discussion-item>div{min-width:0;flex:1}
