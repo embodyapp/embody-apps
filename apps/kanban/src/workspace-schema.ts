@@ -3,6 +3,8 @@ import { z } from 'zod';
 export const withDefault = <S extends z.ZodType>(schema: S, value: z.output<S>) => z.preprocess(valueIn => valueIn === undefined ? value : valueIn, schema);
 export const colors = ['green', 'yellow', 'orange', 'red', 'purple', 'blue', 'sky', 'lime', 'pink', 'gray'] as const;
 export const colorSchema = z.enum(colors);
+export const priorities = ['P0', 'P1', 'P2', 'P3'] as const;
+export const prioritySchema = z.enum(priorities);
 export const labelSchema = z.object({ id: z.uuid(), name: z.string().trim().max(80), color: colorSchema });
 export const checklistSchema = z.object({ id: z.uuid(), title: z.string().trim().min(1).max(200), items: z.array(z.object({ id: z.uuid(), text: z.string().trim().min(1).max(1000), complete: z.boolean() })).max(100) });
 export const attachmentSchema = z.object({ id: z.uuid(), name: z.string().trim().min(1).max(200), url: z.url().max(2000).refine(url => ['https:', 'http:'].includes(new URL(url).protocol), 'Use an HTTP or HTTPS link') });
@@ -25,6 +27,7 @@ export const cardFields = z.object({
   checklists: withDefault(z.array(checklistSchema).max(20), []), attachments: withDefault(z.array(attachmentSchema).max(30), []),
   commentCount: withDefault(z.number().int().nonnegative(), 0),
   template: withDefault(z.boolean(), false), location: withDefault(z.string().trim().max(300), ''),
+  priority: withDefault(prioritySchema.nullable(), null),
 });
 export const listSchema = z.object({
   projectId: z.uuid(), name: z.string().trim().min(1).max(200), position: withDefault(z.number().finite(), 0),
@@ -58,7 +61,7 @@ export const cardPatchSchema = z.object({
   title: z.string().trim().min(1).max(1000), description: z.string().max(20000), definitionOfDone: z.string().trim().max(10000),
   completed: z.boolean(), archived: z.boolean(), labelIds: z.array(z.uuid()).max(50), members: z.array(z.string().trim().min(1).max(100)).max(50),
   start: z.iso.date().nullable(), due: z.iso.date().nullable(), cover: colorSchema.nullable(),
-  checklists: z.array(checklistSchema).max(20), attachments: z.array(attachmentSchema).max(30), template: z.boolean(), location: z.string().trim().max(300),
+  checklists: z.array(checklistSchema).max(20), attachments: z.array(attachmentSchema).max(30), template: z.boolean(), location: z.string().trim().max(300), priority: prioritySchema.nullable(),
 }).partial().strict();
 export type Workspace = z.output<typeof workspaceSchema>;
 export type WorkspaceCard = z.output<typeof workspaceTaskSchema>;

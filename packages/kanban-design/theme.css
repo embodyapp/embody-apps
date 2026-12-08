@@ -257,12 +257,21 @@ dialog::backdrop{background:#2c223070;backdrop-filter:blur(2px)}
 .activity-pane h3{font-size:14px;flex:1;white-space:normal}
 .activity-pane>header button{font-size:11px;min-height:26px;padding:4px 6px}
 .activity-pane textarea{border-radius:8px;background:var(--bg-card-alt);margin-bottom:8px;font-size:12px}
+.side-labels{padding-bottom:18px;margin-bottom:18px;border-bottom:1px solid var(--border)}
+.side-labels>header{margin-bottom:10px}
+.side-labels>header button{font-size:11px;min-height:26px;padding:4px 6px}
+.side-chips{display:flex;flex-wrap:wrap;gap:6px}
+.side-chip{min-height:30px;padding:4px 10px;gap:7px;border:1px solid var(--border);border-radius:8px;background:var(--bg-card);color:var(--text-main);font-size:12px;font-weight:600}
+.side-chip:hover{background:var(--bg-card);border-color:var(--color-deep-purple)}
+.chip-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.side-chip-add{border:1px dashed #a084b6;background:transparent;color:var(--text-light);font-weight:500}
+.side-chip-add svg{width:14px;height:14px}
 .discussion{margin-top:24px}
 .discussion-item{display:flex;gap:10px;margin-bottom:20px}
 .discussion-item>div{min-width:0;flex:1}
 .discussion-item strong{font-size:12px;color:var(--strong);display:block;overflow-wrap:anywhere}
 .discussion-item time{font-size:10px;color:var(--muted)}
-.discussion-item p{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface);border-radius:6px;padding:10px;margin-top:5px;box-shadow:0 1px 2px #2c223010}
+.discussion-item p,.discussion-item .comment-body{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface);border-radius:6px;padding:10px;margin-top:5px;box-shadow:0 1px 2px #2c223010}
 .discussion-item.activity p{background:transparent;box-shadow:none;padding:4px 0;color:var(--muted);font-size:11px}
 .progress-row{display:flex;align-items:center;gap:10px;font-size:11px;margin-bottom:15px}
 .progress-row progress{appearance:none;flex:1;height:7px;border:0;border-radius:6px;overflow:hidden}
@@ -373,11 +382,28 @@ dialog::backdrop{background:#2c223070;backdrop-filter:blur(2px)}
 [hidden]{display:none!important}
 .description-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .description-heading>button{font-size:11px}
-.description-preview{font-size:13px;line-height:1.6;overflow-wrap:anywhere;min-height:45px;padding:4px 0 12px}
-.md-line,.md-bullet,.md-heading{display:block}
-.md-bullet{padding-left:12px}
-.md-heading{margin:8px 0;color:var(--strong);font-size:15px}
-.description-preview code{font:12px monospace;background:#2c22300c;border-radius:3px;padding:2px 4px}
+.description-preview{font-size:14px;line-height:1.65;overflow-wrap:anywhere;min-height:45px;padding:4px 0 12px}
+.markdown{overflow-wrap:anywhere}
+.markdown>:first-child{margin-top:0}
+.markdown>:last-child{margin-bottom:0}
+.markdown :is(p,ul,ol,pre,blockquote,table){margin:0 0 10px}
+.markdown :is(h1,h2,h3,h4,h5,h6){color:var(--strong);line-height:1.3;margin:22px 0 8px;font-size:1em}
+.markdown h1{font-size:1.7em}
+.markdown h2{font-size:1.35em}
+.markdown h3{font-size:1.15em}
+.markdown :is(ul,ol){padding-left:22px}
+.markdown ul{list-style:disc}
+.markdown ol{list-style:decimal}
+.markdown li{margin:3px 0}
+.markdown li>:is(ul,ol,p){margin:3px 0}
+.markdown a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.markdown blockquote{border-left:3px solid var(--strong);padding-left:12px}
+.markdown code{font:.9em monospace;background:#2c22300f;border-radius:4px;padding:2px 5px}
+.markdown pre{background:#2c22300a;border-radius:6px;padding:12px;overflow-x:auto}
+.markdown pre code{background:none;padding:0;overflow-wrap:normal}
+.markdown hr{border:0;border-top:1px solid var(--border);margin:18px 0}
+.markdown table{display:block;overflow-x:auto;border-collapse:collapse}
+.markdown :is(th,td){border:1px solid var(--border);padding:5px 10px;text-align:left;vertical-align:top}
 .description-format{display:flex;gap:4px;margin-bottom:6px}
 .description-format button{font-size:11px;background:transparent}
 .description-editor>p{margin-top:6px}
@@ -439,3 +465,10 @@ dialog { background: var(--bg-card); border: 1px solid var(--stroke-main); borde
 
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+.discussion-item .comment-body{white-space:normal;line-height:1.55}
+.discussion-item .comment-body p{background:none;box-shadow:none;padding:0;margin:0 0 8px;white-space:normal;border:0}
+.discussion-item .comment-body>p:last-child{margin-bottom:0}
+.done-preview{font-size:13px;line-height:1.6;padding:6px 0 4px}
+.description-editor textarea,.task-extra textarea{field-sizing:content;min-height:120px;max-height:55vh;overflow-y:auto}
+.task-extra [hidden]{display:none!important}
