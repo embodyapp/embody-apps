@@ -21,19 +21,21 @@
   },
   "dependencies": {
     "@embody-apps/codex-theme": "workspace:*",
+    "@embody-apps/kanban-design": "workspace:*",
     "@embody/cli": "^0.1.0",
     "@embody/core": "^0.1.0",
     "@embody/genui": "0.0.0",
     "@embody/host": "^0.1.0",
     "@modelcontextprotocol/ext-apps": "1.7.5",
     "@modelcontextprotocol/sdk": "1.32.1",
-    "zod": "^4.6.7",
-    "@embody-apps/kanban-design": "workspace:*"
+    "markdown-it": "^14.3.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@embody/auth": "0.1.0",
     "@embody/gateway": "0.1.0",
     "@embody/testing": "^0.1.0",
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^22.20.1",
     "esbuild": "0.28.2",
     "playwright": "1.58.2",
