@@ -155,6 +155,11 @@ it('edits labels and roster, applies a rule, and reflects dates in Calendar and 
     await detail.getByRole('button',{name:'Dates',exact:true}).click();
     const today=new Date();const date=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
     await frame.getByLabel('Due date',{exact:true}).fill(date);await frame.getByRole('button',{name:'Save dates',exact:true}).click();await ready();
+    for(const [name,value] of [['Epic','Billing'],['Sprint','Sprint 12']]){
+      await detail.getByRole('button',{name:`${name}: none, change`,exact:true}).click();await frame.getByRole('combobox',{name,exact:true}).fill(value);await frame.getByRole('button',{name:`Save ${name.toLowerCase()}`,exact:true}).click();await ready();
+    }
+    await detail.getByLabel('Plan',{exact:true}).fill('1. Build it');await detail.getByRole('button',{name:'Edit definition of done',exact:true}).click();await detail.getByLabel('Definition of done',{exact:true}).fill('Shipped');await detail.getByRole('button',{name:'Save card',exact:true}).click();await ready();
+    await expect.poll(async()=>stateCard(fixture,'Draggable fixture')).toMatchObject({epic:'Billing',sprint:'Sprint 12',plan:'1. Build it',definitionOfDone:'Shipped'});
     await detail.getByRole('button',{name:'Close card',exact:true}).click();await frame.getByRole('button',{name:'Calendar',exact:true}).click();
     await expect.poll(()=>frame.locator(`.calendar-day[data-drop-date="${date}"] [data-board-card]`).count()).toBe(1);
     await frame.locator('.view-picker').click();await frame.getByRole('button',{name:'Timeline',exact:true}).click();

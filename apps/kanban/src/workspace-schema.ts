@@ -28,6 +28,7 @@ export const cardFields = z.object({
   commentCount: withDefault(z.number().int().nonnegative(), 0),
   template: withDefault(z.boolean(), false), location: withDefault(z.string().trim().max(300), ''),
   priority: withDefault(prioritySchema.nullable(), null),
+  plan: withDefault(z.string().max(20000), ''), epic: withDefault(z.string().trim().max(200), ''), sprint: withDefault(z.string().trim().max(200), ''),
 });
 export const listSchema = z.object({
   projectId: z.uuid(), name: z.string().trim().min(1).max(200), position: withDefault(z.number().finite(), 0),
@@ -62,6 +63,7 @@ export const cardPatchSchema = z.object({
   completed: z.boolean(), archived: z.boolean(), labelIds: z.array(z.uuid()).max(50), members: z.array(z.string().trim().min(1).max(100)).max(50),
   start: z.iso.date().nullable(), due: z.iso.date().nullable(), cover: colorSchema.nullable(),
   checklists: z.array(checklistSchema).max(20), attachments: z.array(attachmentSchema).max(30), template: z.boolean(), location: z.string().trim().max(300), priority: prioritySchema.nullable(),
+  plan: z.string().max(20000), epic: z.string().trim().max(200), sprint: z.string().trim().max(200),
 }).partial().strict();
 export type Workspace = z.output<typeof workspaceSchema>;
 export type WorkspaceCard = z.output<typeof workspaceTaskSchema>;
