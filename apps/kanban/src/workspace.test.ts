@@ -136,6 +136,7 @@ it('keeps a large board under the 64 KiB response limit by trimming card text, a
   w=workspaceSchema.parse(raw);const first=card(w,ids[0]!);
   expect(w.cardTextTrimmed).toBe(true);
   expect(first).toMatchObject({description:'d'.repeat(300),plan:'',definitionOfDone:'',epic:'Billing',sprint:'S1'});
+  expect(first).toMatchObject({checklists:[],checklistTotal:0,checklistDone:0});
   const full=(await call('getCard',{id:ids[0]})).card;
   expect(full).toMatchObject({description:'d'.repeat(6000),plan:'p'.repeat(6000),definitionOfDone:'x'.repeat(3000)});
 });
@@ -148,4 +149,12 @@ it('sets blockers from the board, and rejects cycles and unknown cards',async()=
   await expect(call('updateCard',{id:b.id,expectedRevision:card(w,b.id).revision,patch:{blockerIds:[crypto.randomUUID()]}})).rejects.toThrow();
   await call('updateCard',{id:b.id,expectedRevision:card(w,b.id).revision,patch:{blockerIds:[]}});
   expect(card(await read(id),b.id).blockerIds).toEqual([]);
+});
+
+it('reports checklist progress as counts on the board and returns the items from getCard',async()=>{
+  const id=await board();let w=await read(id);const a=await create(w.lists[0].id,'A');w=await read(id);
+  const items=[{id:crypto.randomUUID(),text:'One',complete:true},{id:crypto.randomUUID(),text:'Two',complete:false}];
+  await call('updateCard',{id:a.id,expectedRevision:card(w,a.id).revision,patch:{checklists:[{id:crypto.randomUUID(),title:'Steps',items}]}});
+  expect(card(await read(id),a.id)).toMatchObject({checklists:[],checklistTotal:2,checklistDone:1});
+  expect((await call('getCard',{id:a.id})).card.checklists[0].items).toHaveLength(2);
 });

@@ -41,6 +41,8 @@ export const workspaceTaskSchema = z.object({
   id: z.uuid(), projectId: z.uuid(), title: z.string(), description: z.string(), definitionOfDone: z.string(),
   status: z.enum(['todo','in_progress','done','canceled']), cancellationReason: z.string().nullable(),
   parentTaskId: z.uuid().nullable(), blockerIds: z.array(z.uuid()),
+  // Board summaries carry checklist counts instead of items; getCard returns the items.
+  checklistTotal: z.number().int().nonnegative().optional(), checklistDone: z.number().int().nonnegative().optional(),
 }).extend(cardFields.shape);
 export const workspaceBoardSchema = z.object({ id: z.uuid(), name: z.string(), description: z.string() }).extend(boardFields.shape);
 export const workspaceListSchema = z.object({ id: z.uuid() }).extend(listSchema.shape);

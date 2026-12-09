@@ -42,7 +42,11 @@ const cardData = (record: EntityRecord<Card>) => workspaceTaskSchema.parse({ id:
 // A response over 64 KiB is refused by the framework, so the board carries only what its views need:
 // a description excerpt (card icon and search). Full text, plan and definition of done come from getCard.
 const EXCERPT = 300;
-const summarize = (card: ReturnType<typeof cardData>) => ({ ...card, description: card.description.slice(0, EXCERPT), plan: '', definitionOfDone: '' });
+const summarize = (card: ReturnType<typeof cardData>) => {
+  const items = card.checklists.flatMap(c => c.items);
+  return { ...card, description: card.description.slice(0, EXCERPT), plan: '', definitionOfDone: '', checklists: [],
+    checklistTotal: items.length, checklistDone: items.filter(i => i.complete).length };
+};
 const boardData = (record: EntityRecord<Omit<Board, 'id'>>) => workspaceBoardSchema.parse({ id: record.id, ...record.data });
 export async function allRecords<T>(store: EntityStoreAccessor<T>, filter: Record<string, unknown>, max = 1000): Promise<EntityRecord<T>[]> {
   const rows: EntityRecord<T>[] = [];
@@ -97,7 +101,7 @@ export const workspaceEntities = {
 export const workspaceActions = {
   getWorkspace: {
     effect: 'read' as const,
-    description: 'Read a complete board (maximum 1000 cards, 100 lists), including archived records. Cards are summaries: description is cut to 300 characters and plan and definitionOfDone are empty; read the full card with getCard. Returns an explicit preparation flag for legacy boards; never silently truncates a board. Board picker has a separate truncation flag.',
+    description: 'Read a complete board (maximum 1000 cards, 100 lists), including archived records. Cards are summaries: description is cut to 300 characters, plan and definitionOfDone are empty and checklists hold counts (checklistTotal, checklistDone) instead of items; read the full card with getCard. Returns an explicit preparation flag for legacy boards; never silently truncates a board. Board picker has a separate truncation flag.',
     input: getWorkspaceInput, output: workspaceSchema,
     handler: async ({ projectId }: z.output<typeof getWorkspaceInput>, ctx: KernelContext) => {
       const projects = await records(ctx).project.list({ limit: 100 });

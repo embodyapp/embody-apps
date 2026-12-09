@@ -14,6 +14,7 @@ async function setup(width=1200) {
   return {fixture,browser,page,frame,errors,ready,close:async()=>{await browser.close();await fixture.close();}};
 }
 const stateCard=async(fixture,title)=>(await fixture.state()).workspace.cards.find(c=>c.title===title);
+const fullCard=async(fixture,title)=>fixture.call('tracker.getCard',{id:(await stateCard(fixture,title)).id}).then(r=>r.card);
 
 it('creates and reorders cards and lists, opens detail, saves content, and separates completion from placement',async()=>{
   const t=await setup();const {frame,fixture,ready}=t;
@@ -61,12 +62,12 @@ it('saves checklists, dates, labels, comments and archive/restore and preserves 
     await dialog.getByRole('button',{name:'Checklist',exact:true}).click();
     await frame.getByRole('dialog',{name:'Add checklist',exact:true}).getByLabel('Title',{exact:true}).fill('Release checks');
     await frame.getByRole('button',{name:'Add checklist',exact:true}).click();
-    await expect.poll(async()=>(await stateCard(fixture,'Draggable fixture')).checklists.length).toBe(1);await ready();
+    await expect.poll(async()=>(await fullCard(fixture,'Draggable fixture')).checklists.length).toBe(1);await ready();
     await dialog.getByRole('textbox',{name:'New checklist item',exact:true}).fill('Verify the release');
     await dialog.getByRole('button',{name:'Add',exact:true}).click();
-    await expect.poll(async()=>(await stateCard(fixture,'Draggable fixture')).checklists[0].items.length).toBe(1);await ready();
+    await expect.poll(async()=>(await fullCard(fixture,'Draggable fixture')).checklists[0].items.length).toBe(1);await ready();
     await dialog.getByRole('checkbox',{name:'Verify the release',exact:true}).check();
-    await expect.poll(async()=>(await stateCard(fixture,'Draggable fixture')).checklists[0].items[0].complete).toBe(true);await ready();
+    await expect.poll(async()=>(await fullCard(fixture,'Draggable fixture')).checklists[0].items[0].complete).toBe(true);await ready();
     await dialog.getByRole('button',{name:'Dates',exact:true}).click();
     await frame.getByLabel('Start date',{exact:true}).fill('2026-10-01');await frame.getByLabel('Due date',{exact:true}).fill('2026-10-30');
     await frame.getByRole('button',{name:'Save dates',exact:true}).click();
