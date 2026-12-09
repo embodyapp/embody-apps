@@ -139,3 +139,13 @@ it('keeps a large board under the 64 KiB response limit by trimming card text, a
   const full=(await call('getCard',{id:ids[0]})).card;
   expect(full).toMatchObject({description:'d'.repeat(6000),plan:'p'.repeat(6000),definitionOfDone:'x'.repeat(3000)});
 });
+
+it('sets blockers from the board, and rejects cycles and unknown cards',async()=>{
+  const id=await board();let w=await read(id);const a=await create(w.lists[0].id,'A');const b=await create(w.lists[0].id,'B');w=await read(id);
+  await call('updateCard',{id:b.id,expectedRevision:card(w,b.id).revision,patch:{blockerIds:[a.id]}});w=await read(id);
+  expect(card(w,b.id).blockerIds).toEqual([a.id]);
+  await expect(call('updateCard',{id:a.id,expectedRevision:card(w,a.id).revision,patch:{blockerIds:[b.id]}})).rejects.toThrow('cycle');
+  await expect(call('updateCard',{id:b.id,expectedRevision:card(w,b.id).revision,patch:{blockerIds:[crypto.randomUUID()]}})).rejects.toThrow();
+  await call('updateCard',{id:b.id,expectedRevision:card(w,b.id).revision,patch:{blockerIds:[]}});
+  expect(card(await read(id),b.id).blockerIds).toEqual([]);
+});

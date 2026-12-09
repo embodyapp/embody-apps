@@ -15,3 +15,9 @@ test('plan, epic and sprint are optional and untouched by unrelated patches', ()
   expect(cardPatchSchema.parse({ title: 'x' })).toEqual({ title: 'x' });
   expect(() => cardPatchSchema.parse({ epic: 'x'.repeat(201) })).toThrow();
 });
+
+test('blockers can be patched as a list of ids', () => {
+  const id = crypto.randomUUID();
+  expect(cardPatchSchema.parse({ blockerIds: [id] })).toEqual({ blockerIds: [id] });
+  expect(() => cardPatchSchema.parse({ blockerIds: ['nope'] })).toThrow();
+});

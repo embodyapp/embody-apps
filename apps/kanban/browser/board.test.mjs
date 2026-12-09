@@ -160,6 +160,10 @@ it('edits labels and roster, applies a rule, and reflects dates in Calendar and 
     }
     await detail.getByLabel('Plan',{exact:true}).fill('1. Build it');await detail.getByRole('button',{name:'Edit definition of done',exact:true}).click();await detail.getByLabel('Definition of done',{exact:true}).fill('Shipped');await detail.getByRole('button',{name:'Save card',exact:true}).click();await ready();
     await expect.poll(async()=>fixture.call('tracker.getCard',{id:(await stateCard(fixture,'Draggable fixture')).id}).then(r=>r.card)).toMatchObject({epic:'Billing',sprint:'Sprint 12',plan:'1. Build it',definitionOfDone:'Shipped'});
+    await detail.getByRole('button',{name:'Edit',exact:true}).first().click();
+    await frame.locator('.blocker-list input[type=checkbox]').first().check();await frame.getByRole('button',{name:'Save blockers',exact:true}).click();await ready();
+    await expect.poll(async()=>(await stateCard(fixture,'Draggable fixture')).blockerIds.length).toBe(1);
+    await expect.poll(()=>detail.getByRole('button',{name:/^Blocker: /}).count()).toBe(1);
     await detail.getByRole('button',{name:'Close card',exact:true}).click();await frame.getByRole('button',{name:'Calendar',exact:true}).click();
     await expect.poll(()=>frame.locator(`.calendar-day[data-drop-date="${date}"] [data-board-card]`).count()).toBe(1);
     await frame.locator('.view-picker').click();await frame.getByRole('button',{name:'Timeline',exact:true}).click();
