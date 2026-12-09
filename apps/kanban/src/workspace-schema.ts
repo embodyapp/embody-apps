@@ -28,6 +28,7 @@ export const cardFields = z.object({
   commentCount: withDefault(z.number().int().nonnegative(), 0),
   template: withDefault(z.boolean(), false), location: withDefault(z.string().trim().max(300), ''),
   priority: withDefault(prioritySchema.nullable(), null),
+  plan: withDefault(z.string().max(20000), ''), epic: withDefault(z.string().trim().max(200), ''), sprint: withDefault(z.string().trim().max(200), ''),
 });
 export const listSchema = z.object({
   projectId: z.uuid(), name: z.string().trim().min(1).max(200), position: withDefault(z.number().finite(), 0),
@@ -40,6 +41,8 @@ export const workspaceTaskSchema = z.object({
   id: z.uuid(), projectId: z.uuid(), title: z.string(), description: z.string(), definitionOfDone: z.string(),
   status: z.enum(['todo','in_progress','done','canceled']), cancellationReason: z.string().nullable(),
   parentTaskId: z.uuid().nullable(), blockerIds: z.array(z.uuid()),
+  // Board summaries carry checklist counts instead of items; getCard returns the items.
+  checklistTotal: z.number().int().nonnegative().optional(), checklistDone: z.number().int().nonnegative().optional(),
 }).extend(cardFields.shape);
 export const workspaceBoardSchema = z.object({ id: z.uuid(), name: z.string(), description: z.string() }).extend(boardFields.shape);
 export const workspaceListSchema = z.object({ id: z.uuid() }).extend(listSchema.shape);
@@ -56,12 +59,14 @@ export const workspaceSchema = z.object({
   boards: z.array(workspaceBoardSchema), boardsTruncated: z.boolean(), board: workspaceBoardSchema.nullable(),
   lists: z.array(workspaceListSchema), cards: z.array(workspaceTaskSchema), needsPreparation: z.boolean(), actorId: z.string(), preferences: preferenceSettingsSchema.nullable(),
   defaultBoardId: z.uuid().nullable().default(null),
+  cardTextTrimmed: z.boolean().default(false),
 });
 export const cardPatchSchema = z.object({
   title: z.string().trim().min(1).max(1000), description: z.string().max(20000), definitionOfDone: z.string().trim().max(10000),
   completed: z.boolean(), archived: z.boolean(), labelIds: z.array(z.uuid()).max(50), members: z.array(z.string().trim().min(1).max(100)).max(50),
   start: z.iso.date().nullable(), due: z.iso.date().nullable(), cover: colorSchema.nullable(),
   checklists: z.array(checklistSchema).max(20), attachments: z.array(attachmentSchema).max(30), template: z.boolean(), location: z.string().trim().max(300), priority: prioritySchema.nullable(),
+  blockerIds: z.array(z.uuid()).max(100), plan: z.string().max(20000), epic: z.string().trim().max(200), sprint: z.string().trim().max(200),
 }).partial().strict();
 export type Workspace = z.output<typeof workspaceSchema>;
 export type WorkspaceCard = z.output<typeof workspaceTaskSchema>;

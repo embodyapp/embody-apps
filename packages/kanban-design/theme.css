@@ -472,3 +472,4 @@ dialog { background: var(--bg-card); border: 1px solid var(--stroke-main); borde
 .done-preview{font-size:13px;line-height:1.6;padding:6px 0 4px}
 .description-editor textarea,.task-extra textarea{field-sizing:content;min-height:120px;max-height:55vh;overflow-y:auto}
 .task-extra [hidden]{display:none!important}
+.blocker-list{max-height:260px;overflow:auto;margin:8px 0}

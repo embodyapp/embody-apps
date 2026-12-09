@@ -39,6 +39,14 @@ async function drain<T>(store: EntityStoreAccessor<T>, filter: Record<string, un
   }
 }
 const cardData = (record: EntityRecord<Card>) => workspaceTaskSchema.parse({ id: record.id, ...record.data });
+// A response over 64 KiB is refused by the framework, so the board carries only what its views need:
+// a description excerpt (card icon and search). Full text, plan and definition of done come from getCard.
+const EXCERPT = 300;
+const summarize = (card: ReturnType<typeof cardData>) => {
+  const items = card.checklists.flatMap(c => c.items);
+  return { ...card, description: card.description.slice(0, EXCERPT), plan: '', definitionOfDone: '', checklists: [],
+    checklistTotal: items.length, checklistDone: items.filter(i => i.complete).length };
+};
 const boardData = (record: EntityRecord<Omit<Board, 'id'>>) => workspaceBoardSchema.parse({ id: record.id, ...record.data });
 export async function allRecords<T>(store: EntityStoreAccessor<T>, filter: Record<string, unknown>, max = 1000): Promise<EntityRecord<T>[]> {
   const rows: EntityRecord<T>[] = [];
@@ -93,7 +101,7 @@ export const workspaceEntities = {
 export const workspaceActions = {
   getWorkspace: {
     effect: 'read' as const,
-    description: 'Read a complete board (maximum 1000 cards, 100 lists), including archived records. Returns an explicit preparation flag for legacy boards; never silently truncates a board. Board picker has a separate truncation flag.',
+    description: 'Read a complete board (maximum 1000 cards, 100 lists), including archived records. Cards are summaries: description is cut to 300 characters, plan and definitionOfDone are empty and checklists hold counts (checklistTotal, checklistDone) instead of items; read the full card with getCard. Returns an explicit preparation flag for legacy boards; never silently truncates a board. Board picker has a separate truncation flag.',
     input: getWorkspaceInput, output: workspaceSchema,
     handler: async ({ projectId }: z.output<typeof getWorkspaceInput>, ctx: KernelContext) => {
       const projects = await records(ctx).project.list({ limit: 100 });
@@ -104,7 +112,7 @@ export const workspaceActions = {
       const boardLists = board ? await lists(ctx, board.id) : [];
       const boardCards = board ? await cards(ctx, board.id) : [];
       return { boards: projects.map(boardData), boardsTruncated: (await records(ctx).project.list({ offset: 100, limit: 1 })).length > 0,
-        board: board ? boardData(board) : null, lists: boardLists.map(l => ({ id: l.id, ...l.data })), cards: boardCards.map(cardData),
+        board: board ? boardData(board) : null, lists: boardLists.map(l => ({ id: l.id, ...l.data })), cards: boardCards.map(record => summarize(cardData(record))), cardTextTrimmed: true,
         needsPreparation: !!board && (!boardLists.length || boardCards.some(t => !t.data.listId)), actorId: ctx.principal.actorId, defaultBoardId, preferences: board ? (await records(ctx).preference.list({ filter: { projectId: board.id, actorId: ctx.principal.actorId }, limit: 1 }))[0]?.data.settings ?? null : null };
     },
   },
