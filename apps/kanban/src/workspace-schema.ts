@@ -57,6 +57,7 @@ export const workspaceSchema = z.object({
   boards: z.array(workspaceBoardSchema), boardsTruncated: z.boolean(), board: workspaceBoardSchema.nullable(),
   lists: z.array(workspaceListSchema), cards: z.array(workspaceTaskSchema), needsPreparation: z.boolean(), actorId: z.string(), preferences: preferenceSettingsSchema.nullable(),
   defaultBoardId: z.uuid().nullable().default(null),
+  cardTextTrimmed: z.boolean().default(false),
 });
 export const cardPatchSchema = z.object({
   title: z.string().trim().min(1).max(1000), description: z.string().max(20000), definitionOfDone: z.string().trim().max(10000),

@@ -127,3 +127,15 @@ it('protects board settings against stale updates and revision spoofing',async()
   await expect(call('project.update',{id,data:{revision:999}})).rejects.toThrow('server owned');
   expect((await read(id)).board!.background).toBe('blue');
 });
+it('keeps a large board under the 64 KiB response limit by trimming card text, and getCard returns it in full',async()=>{
+  const id=await board();let w=await read(id);const ids:string[]=[];
+  for(let i=0;i<40;i++){const c=await create(w.lists[0].id,`Card ${i}`);ids.push(c.id);w=await read(id);
+    await call('updateCard',{id:c.id,expectedRevision:card(w,c.id).revision,patch:{description:'d'.repeat(6000),plan:'p'.repeat(6000),definitionOfDone:'x'.repeat(3000),epic:'Billing',sprint:'S1'}});}
+  const raw=await call('getWorkspace',{projectId:id});
+  expect(Buffer.byteLength(JSON.stringify(raw))).toBeLessThan(65536);
+  w=workspaceSchema.parse(raw);const first=card(w,ids[0]!);
+  expect(w.cardTextTrimmed).toBe(true);
+  expect(first).toMatchObject({description:'d'.repeat(300),plan:'',definitionOfDone:'',epic:'Billing',sprint:'S1'});
+  const full=(await call('getCard',{id:ids[0]})).card;
+  expect(full).toMatchObject({description:'d'.repeat(6000),plan:'p'.repeat(6000),definitionOfDone:'x'.repeat(3000)});
+});
